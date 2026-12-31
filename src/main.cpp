@@ -2,7 +2,8 @@
 #include "config.h"
 #include "BluetoothManager.h"
 #include "ELM327Manager.h"
-#include "DisplayManager.h"
+#include "RegenerationMonitor.h"
+#include "Screens.h"
 #include "OneButton.h"
 
 // === Preferences ===
@@ -18,7 +19,11 @@ BluetoothManager bluetoothManager;
 ELM327Manager elm327Manager;
 
 // === Display ===
-DisplayManager displayManager;
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+Screens screens(display);
+
+// === DPF regeneration ===
+RegenerationMonitor regenerationMonitor;
 
 // === Tasks ===
 TaskHandle_t taskLoadingAnimation = NULL;
@@ -26,6 +31,7 @@ TaskHandle_t taskReadDataFromELM327 = NULL;
 
 // === Other ===
 unsigned long lastEndLoop = 0;
+unsigned long splashStartedMs = 0;
 bool isLoading = true;
 volatile bool isStoppingLoadingAnimation = false;
 managed_pids currentShowedPid = BATTERY_VOLTAGE;
@@ -51,8 +57,6 @@ void setCurrentPidSettings(managed_pids pid, bool pidsRotating, bool pidsAuto, b
   currentShowedPid = pid;
   isDisplayPidsRotating = pidsRotating;
   isDisplayPidsAuto = pidsAuto;
-  displayManager.setLoopIndicator(isDisplayPidsRotating);
-  displayManager.setAutoIndicator(isDisplayPidsAuto);
 
   if (savePreference) {
     savePreferences();
@@ -134,51 +138,56 @@ void toggleDisplayPidsAuto() {
   setCurrentPidSettings(currentShowedPid, false, !isDisplayPidsAuto, true);
 }
 
-String getStringDataForPid(managed_pids pid, bool prefetchNext) {
+ScreenStatus getScreenStatus() {
+  return {isDisplayPidsRotating, isDisplayPidsAuto, elm327Manager.getDTCCount() > 0};
+}
 
-  float value = elm327Manager.getDataForPID(pid, prefetchNext);
-  String sValue = "- ";
-
-  if (!isnan(value)) {
-    sValue = String(value, elm327Manager.getDecimalPointForPID(pid));
+const uint8_t* getIconForPid(managed_pids pid) {
+  switch (pid) {
+    case BATTERY_VOLTAGE:
+      return ICON_BATTERY;
+    case COMMANDEDEGR:
+    case EGRERROR:
+      return ICON_AIR;
+    case DPF_DIRT_LEVEL:
+    case DPF_KMS_SINCE:
+    case DPF_REGEN_STATUS:
+      return ICON_FILTER;
+    case OIL_TEMP:
+      return ICON_OIL;
+    case MANIFOLDPRESSURE:
+    case ENG_LOAD:
+    case ENG_RPM:
+      return ICON_GAUGE;
+    default:
+      return ICON_TEMPERATURE;
   }
+}
 
-  return sValue;
+ScreenValue getScreenValue(managed_pids pid, bool prefetchNext) {
+  return {elm327Manager.getNameForPID(pid),
+          elm327Manager.getUnitForPID(pid),
+          elm327Manager.getDataForPID(pid, prefetchNext),
+          elm327Manager.getDecimalPointForPID(pid),
+          elm327Manager.getMinForPID(pid),
+          elm327Manager.getMaxForPID(pid),
+          getIconForPid(pid)};
 }
 
 void displayDataForPid(managed_pids pid, bool prefetchNext) {
 
-  String sValue = getStringDataForPid(pid, prefetchNext);
-
   if (pid == CAT_TEMP_B1S1 || pid == CAT_TEMP_B1S2 || 
       pid == CAT_TEMP_B2S1 || pid == CAT_TEMP_B2S2) {
 
-    displayManager.print4PID("Catalyst",
-                              elm327Manager.getNameForPID(CAT_TEMP_B1S1), 
-                              getStringDataForPid(CAT_TEMP_B1S1, true),
-                              elm327Manager.getUnitForPID(CAT_TEMP_B1S1),
-                              elm327Manager.getNameForPID(CAT_TEMP_B1S2), 
-                              getStringDataForPid(CAT_TEMP_B1S2, true),
-                              elm327Manager.getUnitForPID(CAT_TEMP_B1S2),
-                              elm327Manager.getNameForPID(CAT_TEMP_B2S1), 
-                              getStringDataForPid(CAT_TEMP_B2S1, true),
-                              elm327Manager.getUnitForPID(CAT_TEMP_B2S1),
-                              elm327Manager.getNameForPID(CAT_TEMP_B2S2), 
-                              getStringDataForPid(CAT_TEMP_B2S2, true),
-                              elm327Manager.getUnitForPID(CAT_TEMP_B2S2));
+    ScreenValue values[] = {getScreenValue(CAT_TEMP_B1S1, true), getScreenValue(CAT_TEMP_B1S2, true),
+                            getScreenValue(CAT_TEMP_B2S1, true), getScreenValue(CAT_TEMP_B2S2, true)};
+    screens.fourValues(values, getScreenStatus());
   }
-  else if (pid == MANIFOLDPRESSURE) {
-    displayManager.printGaugePID(elm327Manager.getNameForPID(pid), 
-                                 sValue, 
-                                 elm327Manager.getUnitForPID(pid),
-                                 elm327Manager.getPercentageForPID(pid));
+  else if (pid == MANIFOLDPRESSURE || pid == ENG_RPM) {
+    screens.arc(getScreenValue(pid, prefetchNext), getScreenStatus());
   }
   else {
-
-    displayManager.printSinglePID(elm327Manager.getNameForPID(pid), 
-                                  sValue, 
-                                  elm327Manager.getUnitForPID(pid),
-                                  elm327Manager.getPercentageForPID(pid));
+    screens.number(getScreenValue(pid, prefetchNext), getScreenStatus());
   }
 }
 
@@ -189,8 +198,12 @@ void displayDataForCurrentPid(bool prefetchNext) {
     if (dtcCount > 0 && currentDtcIndex >= dtcCount) {
       currentDtcIndex = 0;
     }
-    displayManager.printDTCScreen(dtcCount, currentDtcIndex,
-      dtcCount > 0 ? elm327Manager.getDTCCode(currentDtcIndex) : nullptr);
+    if (dtcCount > 0) {
+      screens.troubleCode(elm327Manager.getDTCCode(currentDtcIndex), currentDtcIndex, dtcCount, getScreenStatus());
+    }
+    else {
+      screens.noTroubleCodes(getScreenStatus());
+    }
     return;
   }
 
@@ -202,18 +215,57 @@ void displayDataForCurrentPid() {
   displayDataForCurrentPid(true);
 }
 
+// Shows the regeneration while it is running and its result for a while. Returns false if there is nothing to show
+bool displayRegeneration() {
+
+  RegenerationReadings readings = {NAN, NAN, NAN, 0, NAN, 0};
+  readings.progress = elm327Manager.getDataForPID(DPF_REGEN_STATUS, false);
+  if (regenerationMonitor.needsReadings()) {
+    readings.rpm = elm327Manager.getDataForPID(ENG_RPM, false);
+    // The time first: if a new value arrives in between, it must not make the old one look new
+    readings.filterLevelMs = elm327Manager.getLastValueMsForPID(DPF_DIRT_LEVEL);
+    readings.filterLevel = elm327Manager.getDataForPID(DPF_DIRT_LEVEL, false);
+    readings.kmsMs = elm327Manager.getLastValueMsForPID(DPF_KMS_SINCE);
+    readings.kms = elm327Manager.getDataForPID(DPF_KMS_SINCE, false);
+  }
+
+  unsigned long currentMs = millis();
+  RegenerationState state = regenerationMonitor.update(readings, currentMs);
+
+  if (regenerationMonitor.takeLastReadRequest()) {
+    elm327Manager.readSoon(DPF_DIRT_LEVEL);
+    elm327Manager.readSoon(DPF_KMS_SINCE);
+  }
+
+  if (state == RegenerationState::IDLE) {
+    return false;
+  }
+
+  if (state == RegenerationState::RUNNING) {
+    screens.regeneration(regenerationMonitor.getProgress(), readings.filterLevel, regenerationMonitor.getElapsedMs(currentMs), getScreenStatus());
+    return true;
+  }
+
+  float levelBefore = regenerationMonitor.getLevelBefore();
+  int minutes = regenerationMonitor.getMinutes();
+  float timeLeft = regenerationMonitor.getResultTimeLeft(currentMs);
+  switch (regenerationMonitor.getOutcome()) {
+    case RegenerationOutcome::DONE:
+      screens.regenerationDone(levelBefore, readings.filterLevel, minutes, timeLeft);
+      break;
+    case RegenerationOutcome::STOPPED:
+      screens.regenerationStopped(regenerationMonitor.getProgress(), levelBefore, readings.filterLevel, minutes, timeLeft);
+      break;
+    case RegenerationOutcome::UNKNOWN:
+      screens.regenerationOver(levelBefore, readings.filterLevel, minutes, timeLeft);
+      break;
+  }
+  return true;
+}
+
 void displayData() {
 
-  displayManager.setDTCWarning(elm327Manager.getDTCCount() > 0);
-
-  bool isRegeneratingDPF = elm327Manager.getDataForPID(DPF_REGEN_STATUS, false) > 0;
-  if (isRegeneratingDPF) {
-
-    displayManager.printSinglePIDWithWarning(
-                                elm327Manager.getNameForPID(DPF_REGEN_STATUS), 
-                                String(elm327Manager.getDataForPID(DPF_REGEN_STATUS, false)), 
-                                elm327Manager.getUnitForPID(DPF_REGEN_STATUS),
-                                elm327Manager.getPercentageForPID(DPF_REGEN_STATUS), "DPF", "CLEANING!");
+  if (displayRegeneration()) {
     return;
   }
 
@@ -343,7 +395,14 @@ void stopReadDataFromELM327Async() {
 
 void taskLoadingAnimationFunc( void * parameter) {
   while (!isStoppingLoadingAnimation) {
-    displayManager.loadingAnimation();
+    unsigned long currentMs = millis();
+    if (currentMs < SPLASH_DURATION_MS + splashStartedMs) {
+      screens.splash(currentMs - splashStartedMs);
+    }
+    else {
+      screens.connecting();
+    }
+    delay(10);
   }
   while (true) {};
 }
@@ -416,7 +475,13 @@ void setup()
     bluetoothManager.init();
 
     // Display init
-    displayManager.init();
+    if (!screens.init()) {
+      DBG_PRINTLN("Display not found");
+    }
+
+    // Now and not in loop(), which first waits a few seconds for the Bluetooth connection
+    splashStartedMs = millis();
+    startLoadingAnimationAsync();
 
     // Init NVS memory for preferences
     preferences.begin("OBD2CarMonitor", false);

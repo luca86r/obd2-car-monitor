@@ -26,12 +26,12 @@ Features list:
 * Auto-starts on car ignition (available only if USB power is on/off based on car ignition state)
 * Fast (low-lag) reading of PID values; only necessary PIDs are read
 * Reads non-standard PIDs, particularly the DPF parameters of diesel car
-* Displays a warning and progress indicator when DPF regeneration starts
+* Displays the progress of a DPF regeneration while it runs and its result when it ends
 * Manual selection of desired PIDs to display (via button)
 * Remembers last selected PID or mode
 * Loop mode: displays all supported PIDs in sequence
 * Automatic mode: displays specific PIDs based on conditions
-* Gauge display (currently only for "MANIFOLDPRESSURE" PID)
+* Gauge display for the manifold pressure and the RPM
 
 ## 🎛️ 2. Working modes
 Supported modes:
@@ -49,8 +49,9 @@ Cycles through all PIDs in sequence.
 
 To activate this mode:
 1. Use the main button to scroll through PIDs with a single press
-2. Once the "RPM" PID is reached, press the main button once more to enable loop mode
-3. The mode is active when the letter "L" appears in the top right box.
+2. After the "RPM" PID comes the screen of the trouble codes, where each press shows the next code
+3. After the last code, press the main button once more to enable loop mode
+4. The mode is active when the letter "L" appears.
  
 To deactivate the loop mode press the main button once.
 
@@ -62,15 +63,20 @@ Display some specific PID based on some specific conditions and preferences:
   * display the engine coolant temperature if below 65C° (see also **ENGINE_COOLANT_IS_COLD_THRESHOLD** in [config.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/config.h))
   * otherwise display the last manually selected PID.
 
-To activate this mode, long press the main button until the letter "A" appears in the top right box.
+To activate this mode, long press the main button until the letter "A" appears.
 To deactivate long press the main button again.
 
 ### 💨 2.4. DPF regeneration
 This mode is automatically activated when the DPF regeneration process start.
 When the process end, the last PID or mode is automatically restored.
-During the regeneration process the following informations are displayed in turn:
-* warning message "DPF CLEANING!" with blinking background
-* DPF regeneration progress in percentage (PID "DPF_REGEN_STATUS").
+During the regeneration process the following informations are always displayed, together:
+* DPF regeneration progress in percentage (PID "DPF_REGEN_STATUS")
+* filter level (PID "DPF_DIRT_LEVEL") and time elapsed.
+
+When it ends, the filter level before and after is displayed for 15 seconds (see also **REGENERATION_RESULT_MS** in [config.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/config.h)), with one of these titles:
+* "CLEANING DONE": the kilometers since the last regeneration (PID "DPF_KMS_SINCE") started again from zero
+* "STOPPED AT ...%": they did not, or the engine was switched off
+* "CLEANING OVER": it is not possible to tell.
 
 
 ## 🔌 3. OBD2 (ELM327) Interface compatibility

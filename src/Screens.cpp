@@ -12,6 +12,7 @@ const uint8_t ICON_FILTER[] PROGMEM = {0x00, 0x00, 0xFF, 0x80, 0xAA, 0x80, 0xD5,
 const uint8_t ICON_AIR[] PROGMEM = {0x06, 0x00, 0x01, 0x00, 0xFD, 0x00, 0x01, 0x00, 0xFE, 0x00, 0x00, 0x00, 0xF8, 0x00, 0x04, 0x00, 0x18, 0x00};
 const uint8_t ICON_GAUGE[] PROGMEM = {0x3E, 0x00, 0x41, 0x00, 0x82, 0x80, 0x84, 0x80, 0x88, 0x80, 0x9C, 0x80, 0x9C, 0x80, 0x41, 0x00, 0x3E, 0x00};
 
+static const uint8_t SCREEN_ADDRESS = 0x3C;
 static const int WIDTH = 128;
 static const int HEIGHT = 64;
 static const int LETTER = 6; // width of a letter of the built-in font
@@ -55,9 +56,22 @@ static float share(const ScreenValue& v) {
 
 // === Pieces ===
 
-void Screens::begin() {
+bool Screens::init() {
+  isReady = display.begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS);
+  if (isReady) {
+    display.clearDisplay();
+    display.display();
+  }
+  return isReady;
+}
+
+bool Screens::begin() {
+  if (!isReady) {
+    return false;
+  }
   display.clearDisplay();
   display.setTextWrap(false);
+  return true;
 }
 
 void Screens::smallText(int x, int y, const char* text, int size, uint16_t color) {
@@ -173,6 +187,40 @@ void Screens::drawHeading(const char* title, const char* right) {
   smallText(WIDTH - 2 - textWidth(right), 2, right, 1, SSD1306_BLACK);
 }
 
+// White letters on black, inside a heading
+void Screens::drawHeadingBadges(int x, ScreenStatus status) {
+  char letters[3];
+  int count = badges(status, letters);
+  for (int i = 0; i < count; i++) {
+    char text[2] = {letters[i], 0};
+    display.fillRect(x + i * 11, 1, 9, 10, SSD1306_BLACK);
+    smallText(x + i * 11 + 2, 2, text);
+  }
+}
+
+// Half ring around (64, 62), full up to the given part. A pixel is in the full part when it is on the left of the
+// line towards the value
+void Screens::drawRing(float part) {
+  float angle = PI * part;
+  float lineX = -cosf(angle);
+  float lineY = sinf(angle);
+  for (int y = 2; y <= 62; y++) {
+    for (int x = 4; x <= 124; x++) {
+      int dx = x - 64;
+      int dy = 62 - y;
+      int distance2 = dx * dx + dy * dy;
+      if (distance2 > 3630 || distance2 < 2652) {
+        continue;
+      }
+      bool isFull = lineX * dy - lineY * dx >= -0.001f;
+      bool isEdge = distance2 > 3510 || distance2 < 2756;
+      if (isFull || isEdge) {
+        display.drawPixel(x, y, SSD1306_WHITE);
+      }
+    }
+  }
+}
+
 // Name on the left and number on the right, one value per row, all in the same font
 void Screens::drawRows(const ScreenValue* v, int count, int height, const ScreenStatus& status) {
   bool isTall = height > 28;
@@ -203,7 +251,9 @@ void Screens::drawRows(const ScreenValue* v, int count, int height, const Screen
 // === One value ===
 
 void Screens::number(const ScreenValue& v, const ScreenStatus& status) {
-  begin();
+  if (!begin()) {
+    return;
+  }
   drawIcon(0, 0, v.icon);
   smallText(13, 1, v.name);
   drawBadgesFromRight(status);
@@ -217,7 +267,9 @@ void Screens::number(const ScreenValue& v, const ScreenStatus& status) {
 }
 
 void Screens::chart(const ScreenValue& v, const float* history, const ScreenStatus& status) {
-  begin();
+  if (!begin()) {
+    return;
+  }
   drawIcon(0, 0, v.icon);
   drawBadgesFromLeft(13, 0, status);
   smallText(0, 12, v.name);
@@ -262,28 +314,11 @@ void Screens::chart(const ScreenValue& v, const float* history, const ScreenStat
 }
 
 void Screens::arc(const ScreenValue& v, const ScreenStatus& status) {
-  begin();
-
-  // Half ring around (64, 62). A pixel is in the full part when it is on the left of the line towards the value
-  float angle = PI * share(v);
-  float lineX = -cosf(angle);
-  float lineY = sinf(angle);
-  for (int y = 2; y <= 62; y++) {
-    for (int x = 4; x <= 124; x++) {
-      int dx = x - 64;
-      int dy = 62 - y;
-      int distance2 = dx * dx + dy * dy;
-      if (distance2 > 3630 || distance2 < 2652) {
-        continue;
-      }
-      bool isFull = lineX * dy - lineY * dx >= -0.001f;
-      bool isEdge = distance2 > 3510 || distance2 < 2756;
-      if (isFull || isEdge) {
-        display.drawPixel(x, y, SSD1306_WHITE);
-      }
-    }
+  if (!begin()) {
+    return;
   }
 
+  drawRing(share(v));
   smallText(64 - strlen(v.name) * 3, 19, v.name);
   drawBadgesFromRight(status);
   Number number = fit(v, 88, 18, 12);
@@ -291,50 +326,28 @@ void Screens::arc(const ScreenValue& v, const ScreenStatus& status) {
   display.display();
 }
 
-void Screens::scale(const ScreenValue& v, const ScreenStatus& status) {
-  begin();
-  drawIcon(0, 0, v.icon);
-  smallText(13, 1, v.name);
-  drawBadgesFromRight(status);
-  Number number = fit(v, WIDTH, 18, 12);
-  drawNumber((WIDTH - number.width) / 2, 37, number);
-
-  display.fillRect(4, 48, 121, 1, SSD1306_WHITE);
-  for (int i = 0; i <= 20; i++) {
-    display.fillRect(4 + i * 6, 49, 1, i % 5 == 0 ? 6 : 3, SSD1306_WHITE);
-  }
-
-  if (!isnan(v.value)) {
-    int x = 4 + roundUp(120 * share(v));
-    for (int i = 0; i < 4; i++) {
-      display.fillRect(x - 3 + i, 43 + i, 7 - 2 * i, 1, SSD1306_WHITE);
-    }
-  }
-
-  char text[12];
-  snprintf(text, sizeof(text), "%g", v.min);
-  smallText(0, 57, text);
-  snprintf(text, sizeof(text), "%g", v.max);
-  smallText(WIDTH - textWidth(text), 57, text);
-  display.display();
-}
-
 // === More values ===
 
 void Screens::twoValues(const ScreenValue* v, const ScreenStatus& status) {
-  begin();
+  if (!begin()) {
+    return;
+  }
   drawRows(v, 2, 31, status);
   display.display();
 }
 
 void Screens::threeValues(const ScreenValue* v, const ScreenStatus& status) {
-  begin();
+  if (!begin()) {
+    return;
+  }
   drawRows(v, 3, 21, status);
   display.display();
 }
 
 void Screens::fourValues(const ScreenValue* v, const ScreenStatus& status) {
-  begin();
+  if (!begin()) {
+    return;
+  }
   for (int i = 0; i < 4; i++) {
     int x = i % 2 * 67;
     int y = i > 1 ? 34 : 0;
@@ -362,52 +375,35 @@ void Screens::fourValues(const ScreenValue* v, const ScreenStatus& status) {
   display.display();
 }
 
-void Screens::oneBigTwoSmall(const ScreenValue* v, const ScreenStatus& status) {
-  begin();
-  drawIcon(0, 0, v[0].icon);
-  smallText(13, 1, v[0].name);
-  drawBadgesFromRight(status);
-  Number number = fit(v[0], WIDTH - 4, 18, 12);
-  drawNumber((WIDTH - number.width) / 2, 34, number);
-
-  dottedLine(0, 37, WIDTH);
-  dottedLine(63, 39, 25, true);
-  for (int i = 0; i < 2; i++) {
-    smallText(i * 67, 40, v[i + 1].name);
-    drawNumber(i * 67, 63, fit(v[i + 1], 60, 9, 9));
-  }
-  display.display();
-}
-
 // === DPF regeneration ===
+
+static void formatLevel(char* text, size_t size, float level) {
+  if (isnan(level)) {
+    snprintf(text, size, "-");
+  }
+  else {
+    snprintf(text, size, "%.0f", level);
+  }
+}
 
 void Screens::regeneration(float progress, float filterLevel, unsigned long elapsedMs, const ScreenStatus& status) {
   char text[12];
-  begin();
+  if (!begin()) {
+    return;
+  }
 
   unsigned long seconds = elapsedMs / 1000;
   snprintf(text, sizeof(text), "%lu:%02lu", seconds / 60, seconds % 60);
   drawHeading("  CLEANING", text);
   drawIcon(3, 1, ICON_FILTER, SSD1306_BLACK);
-  char letters[3];
-  int count = badges(status, letters);
-  for (int i = 0; i < count; i++) {
-    char letter[2] = {letters[i], 0};
-    display.fillRect(68 + i * 11, 1, 9, 10, SSD1306_BLACK);
-    smallText(70 + i * 11, 2, letter);
-  }
+  drawHeadingBadges(68, status);
 
   snprintf(text, sizeof(text), "%.0f", progress);
   boldText(0, 49, text, 24);
   smallText(boldWidth(text, 24) + 1, 35, "%", 2);
 
   smallText(98, 17, "level");
-  if (isnan(filterLevel)) {
-    strcpy(text, "-");
-  }
-  else {
-    snprintf(text, sizeof(text), "%.0f", filterLevel);
-  }
+  formatLevel(text, sizeof(text), filterLevel);
   boldText(WIDTH - 7 - boldWidth(text, 9), 41, text, 9);
   smallText(WIDTH - 6, 34, "%");
 
@@ -425,28 +421,17 @@ void Screens::regeneration(float progress, float filterLevel, unsigned long elap
   display.display();
 }
 
-void Screens::regenerationWithValues(float progress, const ScreenValue* v, const ScreenStatus& status) {
-  begin();
-  drawRows(v, 2, 23, status);
-
-  char text[12];
-  snprintf(text, sizeof(text), "%.0f%%", progress);
-  display.drawRect(0, 50, WIDTH, 14, SSD1306_WHITE);
-  smallText(5, 53, "DPF CLEANING");
-  smallText(WIDTH - 5 - textWidth(text), 53, text);
-  display.fillRect(2, 52, roundUp((WIDTH - 4) * constrain(progress, 0.0f, 100.0f) / 100), 10, SSD1306_INVERSE);
-  display.display();
-}
-
-void Screens::drawResult(const char* title, int levelBefore, int levelNow, int minutes, float timeLeft) {
+void Screens::drawResult(const char* title, float levelBefore, float levelNow, int minutes, float timeLeft) {
   char before[12];
   char now[12];
   char time[12];
-  snprintf(before, sizeof(before), "%d", levelBefore);
-  snprintf(now, sizeof(now), "%d", levelNow);
+  formatLevel(before, sizeof(before), levelBefore);
+  formatLevel(now, sizeof(now), levelNow);
   snprintf(time, sizeof(time), "%d min", minutes);
 
-  begin();
+  if (!begin()) {
+    return;
+  }
   drawHeading(title, time);
 
   int font = boldWidth(before, 18) + boldWidth(now, 18) > 84 ? 12 : 18;
@@ -469,23 +454,36 @@ void Screens::drawResult(const char* title, int levelBefore, int levelNow, int m
   display.display();
 }
 
-void Screens::regenerationDone(int levelBefore, int levelNow, int minutes, float timeLeft) {
+void Screens::regenerationDone(float levelBefore, float levelNow, int minutes, float timeLeft) {
   drawResult("CLEANING DONE", levelBefore, levelNow, minutes, timeLeft);
 }
 
-void Screens::regenerationStopped(int stoppedAt, int levelBefore, int levelNow, int minutes, float timeLeft) {
+void Screens::regenerationStopped(int stoppedAt, float levelBefore, float levelNow, int minutes, float timeLeft) {
   char title[20];
   snprintf(title, sizeof(title), "STOPPED AT %d%%", stoppedAt);
   drawResult(title, levelBefore, levelNow, minutes, timeLeft);
 }
 
+void Screens::regenerationOver(float levelBefore, float levelNow, int minutes, float timeLeft) {
+  drawResult("CLEANING OVER", levelBefore, levelNow, minutes, timeLeft);
+}
+
 // === Trouble codes ===
 
-void Screens::troubleCode(const char* code, int index, int count) {
+// Without the trouble code icon, which would say the same thing
+void Screens::drawTroubleCodesHeading(const char* right, ScreenStatus status) {
+  drawHeading("TROUBLE CODES", right);
+  status.hasDTC = false;
+  drawHeadingBadges(84, status);
+}
+
+void Screens::troubleCode(const char* code, int index, int count, const ScreenStatus& status) {
   char text[12];
   snprintf(text, sizeof(text), "%d/%d", index + 1, count);
-  begin();
-  drawHeading("TROUBLE CODES", text);
+  if (!begin()) {
+    return;
+  }
+  drawTroubleCodesHeading(text, status);
   boldText((WIDTH - boldWidth(code, 18)) / 2, 43, code, 18);
 
   const char* system = code[0] == 'P' ? "Powertrain" : code[0] == 'C' ? "Chassis" : code[0] == 'B' ? "Body" : "Network";
@@ -493,9 +491,11 @@ void Screens::troubleCode(const char* code, int index, int count) {
   display.display();
 }
 
-void Screens::noTroubleCodes() {
-  begin();
-  drawHeading("TROUBLE CODES", "0");
+void Screens::noTroubleCodes(const ScreenStatus& status) {
+  if (!begin()) {
+    return;
+  }
+  drawTroubleCodesHeading("0", status);
   for (int i = 0; i < 5; i++) {
     display.drawLine(4, 36 + i, 11, 43 + i, SSD1306_WHITE);
     display.drawLine(11, 43 + i, 25, 29 + i, SSD1306_WHITE);
@@ -506,8 +506,24 @@ void Screens::noTroubleCodes() {
 
 // === Start ===
 
+// The ring fills up in one second and empties in another one
+void Screens::splash(unsigned long elapsedMs) {
+  float seconds = elapsedMs / 1000.0f;
+  float part = seconds < 1 ? seconds : seconds < 2 ? 2 - seconds : 0;
+
+  if (!begin()) {
+    return;
+  }
+  drawRing(part * part * (3 - 2 * part));
+  boldText((WIDTH - boldWidth("OBD2", 12)) / 2, 44, "OBD2", 12);
+  smallText(31, 53, "car monitor");
+  display.display();
+}
+
 void Screens::connecting() {
-  begin();
+  if (!begin()) {
+    return;
+  }
   boldText((WIDTH - boldWidth("Connecting", 9)) / 2, 26, "Connecting", 9);
   smallText(22, 34, "to OBD2 dongle");
 

@@ -22,12 +22,12 @@ int PidObj::getPidId() {
     return pidId;
 }
 
-String PidObj::getName() {
-    return String(name);
+const char* PidObj::getName() {
+    return name;
 }
 
-String PidObj::getUnit() {
-    return String(unit);
+const char* PidObj::getUnit() {
+    return unit;
 }
 
 float PidObj::getFValue() {
@@ -38,7 +38,12 @@ void PidObj::setFValue(float value) {
     DBG_PRINT("Set: ");
     DBG_PRINTLN(value);
     fValue = value;
+    lastValueMs = millis();
     failedReads = 0;
+}
+
+unsigned long PidObj::getLastValueMs() {
+    return lastValueMs;
 }
 
 // A single failed read is not enough to drop the last value: it would look like a stopped engine or like the end

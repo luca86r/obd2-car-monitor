@@ -1,0 +1,3 @@
+# Source files whose branches take no virtual time. On the real board the calculations of a screen take less than
+# 2 ms, against the 25 ms needed to send it to the display, but at 5 us for each branch they would take over 100 ms.
+src:*Screens.cpp

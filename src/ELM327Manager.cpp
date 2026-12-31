@@ -76,7 +76,7 @@ String ELM327Manager::getNbRxStateString() {
     return "ERROR: UNKNOWN ELM STATUS: " + deviceELM327.nb_rx_state;
 }
 
-String ELM327Manager::getNameForPID(managed_pids pid) {
+const char* ELM327Manager::getNameForPID(managed_pids pid) {
   return ((PidObj)pidDefs[pid]).getName();
 }
 
@@ -101,20 +101,26 @@ float ELM327Manager::getDataForPID(managed_pids pid, bool prefetchNext) {
   return ((PidObj)pidDefs[pid]).getFValue();
 }
 
-String ELM327Manager::getUnitForPID(managed_pids pid) {
+const char* ELM327Manager::getUnitForPID(managed_pids pid) {
 
   return ((PidObj)pidDefs[pid]).getUnit();
 }
 
-int ELM327Manager::getPercentageForPID(managed_pids pid) {
+float ELM327Manager::getMinForPID(managed_pids pid) {
+  return pidDefs[pid].getFMinValue();
+}
 
-  PidObj& pObj = pidDefs[pid];
-  float value = pObj.getFValue();
-  if (isnan(value)) {
-    return -1; // no bar
-  }
+float ELM327Manager::getMaxForPID(managed_pids pid) {
+  return pidDefs[pid].getFMaxValue();
+}
 
-  return (value - pObj.getFMinValue()) * 100 / (pObj.getFMaxValue() - pObj.getFMinValue());
+unsigned long ELM327Manager::getLastValueMsForPID(managed_pids pid) {
+  return pidDefs[pid].getLastValueMs();
+}
+
+// Makes the next read of the PID due now, whatever its delay. It is read only if it is also being requested
+void ELM327Manager::readSoon(managed_pids pid) {
+  pidsLastReadFromEmlMs[pid] = millis() - pidDefs[pid].getMinReadDelayFromEmlMs() - 1;
 }
 
 int ELM327Manager::getDecimalPointForPID(managed_pids pid) {

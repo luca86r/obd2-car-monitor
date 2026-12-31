@@ -10,11 +10,12 @@ class PidObj {
         PidObj(int pidId, const char* name, const char* unit, int fDecimalPoint, float fMinValue, float fMaxValue, long minReadDelayFromEmlMs);
 
         int getPidId();
-        String getName();
-        String getUnit();
+        const char* getName();
+        const char* getUnit();
         float getFValue();
         void setFValue(float value);
         void setReadFailed();
+        unsigned long getLastValueMs();
         int getFDecimalPoint();
         float getFMinValue();
         float getFMaxValue();
@@ -32,6 +33,9 @@ class PidObj {
 
         // Float value of the PID (volatile: written by ELM327 task, read by main loop)
         volatile float fValue = PID_NO_VALUE;
+
+        // When the value was read (volatile for the same reason)
+        volatile unsigned long lastValueMs = 0;
 
         // Reads failed since the last good one
         int failedReads = 0;

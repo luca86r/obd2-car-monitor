@@ -6,7 +6,6 @@
 // The serial monitor prints the details of the board and how many times per second each screen is drawn.
 #include <Arduino.h>
 
-#include "DisplayManager.h"
 #include "OneButton.h"
 #include "Screens.h"
 
@@ -17,7 +16,6 @@ static const unsigned long ICONS_MS = 4000;
 
 static Adafruit_SSD1306 demoDisplay(128, 64, &Wire, -1);
 static Screens screens(demoDisplay);
-static DisplayManager oldScreens; // the current ones, to compare
 static OneButton demoButton;
 
 static float chartHistory[Screens::CHART_POINTS];
@@ -37,10 +35,7 @@ static ScreenValue rpm() { return {"RPM", "", wave(2400, 1600, now(), 3), 0, 0, 
 static ScreenValue manifold(float seconds) { return {"Manifold", "bar", wave(0.9, 0.7, seconds, 4), 2, 0, 1.6, ICON_GAUGE}; }
 static ScreenValue catalyst(const char* name, float base) { return {name, "C", wave(base, 20, now(), base), 0, -20, 800, ICON_TEMPERATURE}; }
 
-static void drawS0() {
-  ScreenValue v = ect();
-  oldScreens.printSinglePID(v.name, String(v.value, 0), v.unit, (v.value + 20) * 100 / 140);
-}
+static void drawA1() { screens.splash((unsigned long)(progress * 8000) % 4000); }
 static void drawS1() { screens.number(battery(), status); }
 static void drawS2() {
   for (int i = 0; i < Screens::CHART_POINTS; i++) {
@@ -48,36 +43,21 @@ static void drawS2() {
   }
   screens.chart(manifold(now()), chartHistory, status);
 }
-static void drawG0() {
-  ScreenValue v = manifold(now());
-  oldScreens.printGaugePID(v.name, String(v.value, 2), v.unit, v.value * 100 / 1.6);
-}
 static void drawG1() { screens.arc(rpm(), status); }
-static void drawG2() { screens.scale(manifold(now()), status); }
-static void drawM0() {
-  oldScreens.print4PID("Catalyst", "B1 S1", String(catalyst("", 412).value, 0), "C", "B1 S2", String(catalyst("", 385).value, 0), "C",
-                       "B2 S1", String(catalyst("", 301).value, 0), "C", "B2 S2", String(catalyst("", 276).value, 0), "C");
-}
 static void drawM2() { ScreenValue v[] = {ect(), oil()}; screens.twoValues(v, status); }
 static void drawM3() { ScreenValue v[] = {ect(), oil(), battery()}; screens.threeValues(v, status); }
 static void drawM4() {
   ScreenValue v[] = {catalyst("B1 S1", 412), catalyst("B1 S2", 385), catalyst("B2 S1", 301), catalyst("B2 S2", 276)};
   screens.fourValues(v, status);
 }
-static void drawM5() { ScreenValue v[] = {rpm(), ect(), manifold(now())}; screens.oneBigTwoSmall(v, status); }
-static void drawR0() {
-  oldScreens.printSinglePIDWithWarning("DPF Regen.", String(progress * 100), "%", progress * 100, "DPF", "CLEANING!");
-}
 static void drawR1() { screens.regeneration(progress * 100, 82 - 64 * progress, progress * 840000, status); }
-static void drawR2() { ScreenValue v[] = {ect(), oil()}; screens.regenerationWithValues(progress * 100, v, status); }
 static void drawF1() { screens.regenerationDone(82, 18, 14, 1 - progress); }
 static void drawF2() { screens.regenerationStopped(64, 82, 44, 9, 1 - progress); }
+static void drawF3() { screens.regenerationOver(82, 44, 9, 1 - progress); }
 static const char* const CODES[] = {"P2002", "P0401", "U0100"};
 static int codeIndex() { return min((int)(progress * 3), 2); }
-static void drawD0() { oldScreens.printDTCScreen(3, codeIndex(), CODES[codeIndex()]); }
-static void drawD1() { screens.troubleCode(CODES[codeIndex()], codeIndex(), 3); }
-static void drawD2() { screens.noTroubleCodes(); }
-static void drawC0() { oldScreens.loadingAnimation(); }
+static void drawD1() { screens.troubleCode(CODES[codeIndex()], codeIndex(), 3, status); }
+static void drawD2() { screens.noTroubleCodes(status); }
 static void drawC1() { screens.connecting(); }
 
 struct DemoScreen {
@@ -87,26 +67,19 @@ struct DemoScreen {
   unsigned long durationMs;
 };
 static const DemoScreen DEMO[] = {
-  {"S0", "Numero, oggi", drawS0, 10000},
-  {"S1", "Numero, nuovo", drawS1, 10000},
+  {"A1", "Avvio", drawA1, 8000},
+  {"S1", "Numero", drawS1, 10000},
   {"S2", "Grafico", drawS2, 10000},
-  {"G0", "Lancetta, oggi", drawG0, 10000},
   {"G1", "Arco", drawG1, 10000},
-  {"G2", "Scala graduata", drawG2, 10000},
-  {"M0", "Catalyst, oggi", drawM0, 10000},
   {"M2", "Due valori", drawM2, 10000},
   {"M3", "Tre valori", drawM3, 10000},
   {"M4", "Quattro valori", drawM4, 10000},
-  {"M5", "Uno grande e due", drawM5, 10000},
-  {"R0", "Rigener., oggi", drawR0, 24000}, // two whole cycles of the warning
-  {"R1", "Avanzamento", drawR1, 20000},
-  {"R2", "Fascia", drawR2, 20000},
-  {"F1", "Finita", drawF1, 15000},
+  {"R1", "Rigenerazione", drawR1, 20000},
+  {"F1", "Completata", drawF1, 15000},
   {"F2", "Interrotta", drawF2, 15000},
-  {"D0", "Codici, oggi", drawD0, 10000},
-  {"D1", "Codici, nuovo", drawD1, 10000},
+  {"F3", "Esito incerto", drawF3, 15000},
+  {"D1", "Codici", drawD1, 10000},
   {"D2", "Nessun codice", drawD2, 6000},
-  {"C0", "Caricam., oggi", drawC0, 10000},
   {"C1", "Connessione", drawC1, 10000},
 };
 static const int DEMO_COUNT = sizeof(DEMO) / sizeof(DEMO[0]);
@@ -169,8 +142,7 @@ static void restartSequence() { isAutomatic = true; show(current); }
 static void startDemo() {
   Serial.begin(115200);
 
-  oldScreens.init();
-  if (!demoDisplay.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+  if (!screens.init()) {
     Serial.println("Display not found");
   }
   demoDisplay.setTextWrap(false);
@@ -205,8 +177,6 @@ static void runDemo() {
   progress = (float)elapsedMs / screen.durationMs;
   bool hasIcons = elapsedMs + ICONS_MS > screen.durationMs;
   status = {hasIcons, false, hasIcons};
-  oldScreens.setLoopIndicator(hasIcons);
-  oldScreens.setDTCWarning(hasIcons);
 
   screen.draw();
   drawnFrames++;

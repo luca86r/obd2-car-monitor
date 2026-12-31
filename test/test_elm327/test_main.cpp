@@ -40,7 +40,7 @@ static float readPid(managed_pids pid, uint32_t forMs = 1500) {
 }
 
 static void assertReads(managed_pids pid, float expected, float tolerance, int line) {
-  UNITY_TEST_ASSERT_FLOAT_WITHIN(tolerance, expected, readPid(pid), line, manager.getNameForPID(pid).c_str());
+  UNITY_TEST_ASSERT_FLOAT_WITHIN(tolerance, expected, readPid(pid), line, manager.getNameForPID(pid));
 }
 #define ASSERT_READS(pid, expected, tolerance) assertReads(pid, expected, tolerance, __LINE__)
 
@@ -150,7 +150,6 @@ void test_a_real_reading_of_minus_one_is_not_a_missing_value() {
     TEST_ASSERT_EQUAL_FLOAT(-1, readPid(ENG_COOLANT_TEMP));
     sim::car.failing = {"0105"};
     TEST_ASSERT_FLOAT_IS_NAN(readPid(ENG_COOLANT_TEMP, 3500));
-    TEST_ASSERT_EQUAL(-1, manager.getPercentageForPID(ENG_COOLANT_TEMP));
   });
 }
 
@@ -167,15 +166,17 @@ void test_one_failed_read_keeps_the_last_value() {
   });
 }
 
-void test_percentage_follows_the_range_of_the_pid() {
+void test_read_soon_skips_the_delay_of_the_pid() {
   boot([] {
-    sim::car.rpm = 3000; // 0..6000
-    sim::car.coolantTemp = 50; // -20..120
     connectDongle();
-    readPid(ENG_RPM);
-    readPid(ENG_COOLANT_TEMP);
-    TEST_ASSERT_EQUAL(50, manager.getPercentageForPID(ENG_RPM));
-    TEST_ASSERT_EQUAL(50, manager.getPercentageForPID(ENG_COOLANT_TEMP));
+    readPid(DPF_KMS_SINCE); // read every 10 seconds
+    unsigned long firstReadMs = manager.getLastValueMsForPID(DPF_KMS_SINCE);
+    sim::car.dpfKmSinceRegeneration = 0;
+    TEST_ASSERT_EQUAL_FLOAT(123, readPid(DPF_KMS_SINCE, 2000));
+    TEST_ASSERT_EQUAL(firstReadMs, manager.getLastValueMsForPID(DPF_KMS_SINCE));
+    manager.readSoon(DPF_KMS_SINCE);
+    TEST_ASSERT_EQUAL_FLOAT(0, readPid(DPF_KMS_SINCE, 2000));
+    TEST_ASSERT_TRUE(manager.getLastValueMsForPID(DPF_KMS_SINCE) > firstReadMs);
   });
 }
 
@@ -320,7 +321,7 @@ int main() {
   RUN_TEST(test_a_pid_without_answer_has_no_value_and_recovers);
   RUN_TEST(test_a_real_reading_of_minus_one_is_not_a_missing_value);
   RUN_TEST(test_one_failed_read_keeps_the_last_value);
-  RUN_TEST(test_percentage_follows_the_range_of_the_pid);
+  RUN_TEST(test_read_soon_skips_the_delay_of_the_pid);
   RUN_TEST(test_polls_only_the_pids_in_use);
   RUN_TEST(test_polls_again_only_after_the_minimum_delay);
   RUN_TEST(test_takes_turns_among_the_pids_in_use);

@@ -31,11 +31,14 @@ class ELM327Manager {
 
                 String getNbRxStateString();
 
-                String getNameForPID(managed_pids pid);
+                const char* getNameForPID(managed_pids pid);
                 float getDataForPID(managed_pids pid, bool prefetchNext);
-                String getUnitForPID(managed_pids pid);
-                int getPercentageForPID(managed_pids pid);
+                const char* getUnitForPID(managed_pids pid);
+                float getMinForPID(managed_pids pid);
+                float getMaxForPID(managed_pids pid);
                 int getDecimalPointForPID(managed_pids pid);
+                unsigned long getLastValueMsForPID(managed_pids pid);
+                void readSoon(managed_pids pid);
 
                 void readAllData();
 
