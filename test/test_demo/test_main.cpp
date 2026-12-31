@@ -26,7 +26,7 @@ static bool titleShows(const char *code) { return screenShows(code, 4); }
 void test_starts_with_the_details_of_the_board() {
   boot([] {
     startDemo();
-    ASSERT_SHOWS("S0", 4);
+    ASSERT_SHOWS("A1", 4);
     showBoard();
     ASSERT_SHOWS("ESP32-SIM rev 3");
     ASSERT_SHOWS("Flash 4096 KB");
@@ -47,7 +47,7 @@ void test_every_screen_comes_in_turn() {
       while (current == shown && sim::nowMs() < limit) runDemo();
     }
     TEST_ASSERT_EQUAL(DEMO_COUNT, different.size());
-    ASSERT_SHOWS("S0", 4); // starts again
+    ASSERT_SHOWS("A1", 4); // starts again
   });
 }
 
@@ -63,7 +63,7 @@ void test_button() {
     runFor(120);
     press(120);
     runFor(700);
-    TEST_ASSERT_EQUAL_STRING("S0", DEMO[current].code);
+    TEST_ASSERT_EQUAL_STRING("A1", DEMO[current].code);
     press(1200);
     runFor(12000);
     TEST_ASSERT_EQUAL_STRING("S1", DEMO[current].code);

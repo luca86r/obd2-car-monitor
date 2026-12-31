@@ -1,4 +1,4 @@
-// The new screens: every one is compared with an image in test/screens, whose name starts with its code.
+// Every screen, compared with an image in test/screens, whose name starts with its code.
 #include <Scenario.h>
 #include <Screen.h>
 
@@ -21,8 +21,8 @@ void tearDown() {}
 static void screenTest(const std::function<void(Screens &)> &scenario) {
   boot([scenario] {
     Adafruit_SSD1306 display(128, 64, &Wire, -1);
-    display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
     Screens screens(display);
+    screens.init();
     scenario(screens);
   });
 }
@@ -39,10 +39,8 @@ void test_one_value() {
     ASSERT_SCREEN("G1_arc");
     screens.arc(EGR_ERROR, NO_STATUS);
     ASSERT_SCREEN("G1_arc_minimum");
-    screens.scale(MANIFOLD, ALL);
-    ASSERT_SCREEN("G2_scale");
-    screens.scale(MISSING, NO_STATUS);
-    ASSERT_SCREEN("G2_scale_missing");
+    screens.arc(MISSING, NO_STATUS);
+    ASSERT_SCREEN("G1_arc_missing");
   });
 }
 
@@ -78,39 +76,39 @@ void test_more_values() {
     ASSERT_SCREEN("M3_three_values_widest");
     screens.fourValues(widest, NO_STATUS);
     ASSERT_SCREEN("M4_four_values_widest");
-    ScreenValue mixed[] = {RPM, ECT, MANIFOLD};
-    screens.oneBigTwoSmall(mixed, ALL);
-    ASSERT_SCREEN("M5_one_big_two_small");
   });
 }
 
 void test_regeneration() {
   screenTest([](Screens &screens) {
-    ScreenValue values[] = {ECT, OIL};
     delay(1000 - millis()); // so that the stripes are always in the same place
     screens.regeneration(45, 62, 754000, ALL);
     ASSERT_SCREEN("R1_progress");
     screens.regeneration(100, 100, 5999000, ALL);
     ASSERT_SCREEN("R1_progress_widest");
-    screens.regenerationWithValues(45, values, ALL);
-    ASSERT_SCREEN("R2_band");
     screens.regenerationDone(82, 18, 14, 0.75);
     ASSERT_SCREEN("F1_done");
     screens.regenerationDone(100, 18, 114, 0);
     ASSERT_SCREEN("F1_done_widest");
     screens.regenerationStopped(64, 82, 44, 9, 0.75);
     ASSERT_SCREEN("F2_stopped");
+    screens.regenerationOver(NAN, 44, 9, 0.75);
+    ASSERT_SCREEN("F3_over_missing");
   });
 }
 
 void test_trouble_codes_and_start() {
   screenTest([](Screens &screens) {
-    screens.troubleCode("P2002", 1, 3);
+    screens.troubleCode("P2002", 1, 3, NO_STATUS);
     ASSERT_SCREEN("D1_code");
-    screens.troubleCode("U0100", 9, 10);
+    screens.troubleCode("U0100", 9, 10, ALL);
     ASSERT_SCREEN("D1_code_network");
-    screens.noTroubleCodes();
+    screens.noTroubleCodes(NO_STATUS);
     ASSERT_SCREEN("D2_no_codes");
+    screens.splash(700);
+    ASSERT_SCREEN("A1_splash");
+    screens.splash(2100);
+    ASSERT_SCREEN("A1_splash_end");
     delay(1000 - millis());
     screens.connecting();
     ASSERT_SCREEN("C1_connecting");

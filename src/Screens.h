@@ -28,29 +28,29 @@ struct ScreenStatus {
   bool hasDTC;
 };
 
-// The new screens. Only drawing: each method draws a whole screen and sends it to the display.
+// Every screen. Only drawing: each method draws a whole screen and sends it to the display.
 // The codes in the comments are the ones of the prototypes and of the demo.
 class Screens {
   public:
     static const int CHART_POINTS = 128;
 
     Screens(Adafruit_SSD1306& display) : display(display) {}
+    bool init(); // false if there is no display: then nothing is drawn
 
     void number(const ScreenValue& v, const ScreenStatus& status);                             // S1
     void chart(const ScreenValue& v, const float* history, const ScreenStatus& status);        // S2, oldest value first
     void arc(const ScreenValue& v, const ScreenStatus& status);                                // G1
-    void scale(const ScreenValue& v, const ScreenStatus& status);                              // G2
     void twoValues(const ScreenValue* v, const ScreenStatus& status);                          // M2
     void threeValues(const ScreenValue* v, const ScreenStatus& status);                        // M3
     void fourValues(const ScreenValue* v, const ScreenStatus& status);                         // M4
-    void oneBigTwoSmall(const ScreenValue* v, const ScreenStatus& status);                     // M5
     void regeneration(float progress, float filterLevel, unsigned long elapsedMs, const ScreenStatus& status); // R1
-    void regenerationWithValues(float progress, const ScreenValue* v, const ScreenStatus& status);             // R2
     // timeLeft goes from 1 to 0 while the screen stays on
-    void regenerationDone(int levelBefore, int levelNow, int minutes, float timeLeft);                         // F1
-    void regenerationStopped(int stoppedAt, int levelBefore, int levelNow, int minutes, float timeLeft);       // F2
-    void troubleCode(const char* code, int index, int count);                                  // D1
-    void noTroubleCodes();                                                                     // D2
+    void regenerationDone(float levelBefore, float levelNow, int minutes, float timeLeft);                     // F1
+    void regenerationStopped(int stoppedAt, float levelBefore, float levelNow, int minutes, float timeLeft);   // F2
+    void regenerationOver(float levelBefore, float levelNow, int minutes, float timeLeft);                     // F3, no outcome
+    void troubleCode(const char* code, int index, int count, const ScreenStatus& status);      // D1
+    void noTroubleCodes(const ScreenStatus& status);                                           // D2
+    void splash(unsigned long elapsedMs);                                                      // A1
     void connecting();                                                                         // C1
 
   private:
@@ -62,8 +62,9 @@ class Screens {
     };
 
     Adafruit_SSD1306& display;
+    bool isReady = false;
 
-    void begin();
+    bool begin();
     void smallText(int x, int y, const char* text, int size = 1, uint16_t color = SSD1306_WHITE);
     void boldText(int x, int baseline, const char* text, int font);
     int boldWidth(const char* text, int font);
@@ -75,6 +76,9 @@ class Screens {
     void drawBadgesFromLeft(int x, int y, const ScreenStatus& status);
     void drawBadgesFromRight(const ScreenStatus& status);
     void drawHeading(const char* title, const char* right);
+    void drawHeadingBadges(int x, ScreenStatus status);
+    void drawRing(float part);
     void drawRows(const ScreenValue* v, int count, int height, const ScreenStatus& status);
-    void drawResult(const char* title, int levelBefore, int levelNow, int minutes, float timeLeft);
+    void drawTroubleCodesHeading(const char* right, ScreenStatus status);
+    void drawResult(const char* title, float levelBefore, float levelNow, int minutes, float timeLeft);
 };

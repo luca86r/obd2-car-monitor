@@ -4,12 +4,18 @@
 
 #include <Adafruit_GFX.h>
 #include <DeviceSim.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
+#include <Fonts/FreeSansBold9pt7b.h>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <unity.h>
+#include <vector>
 
 // True if the text, in the given size, is on the panel: anywhere, or only at the given position
 inline bool screenShows(const std::string &text, int size = 1, bool inverted = false, int atX = -1, int atY = -1) {
@@ -88,9 +94,84 @@ inline void assertScreenAt(const std::string &name, int line) {
   UNITY_TEST_FAIL(line, message.c_str());
 }
 
-// Icons in the top corners
-inline bool iconShows(const std::string &letter, bool inverted = false) {
-  return screenShows(letter, 1, inverted, 120, 2) && sim::panel.pixel(117, 5) != inverted;
+// A text in one of the large fonts: its pixels and the empty ones around them, relative to the start of the baseline.
+// The rest is not compared, because the arc comes close to the digits
+struct LargeText {
+  struct Point { int x, y; bool isOn; };
+  std::vector<Point> points;
+  int width;
+  int lastLeft = 0, lastBaseline = 0; // where it was found, to look there first
+
+  LargeText(const std::string &text, const GFXfont &font) : width(0) {
+    const int LEFT = 4, BASELINE = 40;
+    for (char c : text) width += font.glyph[c - font.first].xAdvance;
+    GFXcanvas1 canvas(width + 2 * LEFT, BASELINE + 8);
+    canvas.setTextWrap(false);
+    canvas.setFont(&font);
+    canvas.setTextColor(1);
+    canvas.setCursor(LEFT, BASELINE);
+    canvas.print(text.c_str());
+    for (bool isOn : {true, false}) // the text first, to give up early
+      for (int y = 1; y < canvas.height() - 1; y++)
+        for (int x = 1; x < canvas.width() - 1; x++) {
+          bool isNear = false;
+          for (int i = 0; i < 9; i++) isNear |= canvas.getPixel(x - 1 + i % 3, y - 1 + i / 3) != 0;
+          if (isNear && (canvas.getPixel(x, y) != 0) == isOn) points.push_back({x - LEFT, y - BASELINE, isOn});
+        }
+  }
+
+  bool isAt(int left, int baseline) const {
+    for (const Point &point : points) {
+      int x = left + point.x, y = baseline + point.y;
+      bool isInside = x >= 0 && y >= 0 && x < sim::PANEL_WIDTH && y < sim::PANEL_HEIGHT;
+      if ((isInside && sim::panel.pixel(x, y)) != point.isOn) return false;
+    }
+    return true;
+  }
+};
+
+// True if a value is on the panel in one of the large fonts, with its unit next to it
+inline bool valueShows(const std::string &number, const std::string &unit = "") {
+  sim::ClockStopped guard;
+  static std::map<std::string, std::vector<LargeText>> cache;
+  std::vector<LargeText> &sizes = cache[number];
+  if (sizes.empty())
+    for (const GFXfont *font : {&FreeSansBold9pt7b, &FreeSansBold12pt7b, &FreeSansBold18pt7b, &FreeSansBold24pt7b})
+      sizes.emplace_back(number, *font);
+
+  auto isFound = [&](const LargeText &text, int left, int baseline) {
+    int unitX = left + text.width + 2 + (unit == "C" ? 4 : 0);
+    return text.isAt(left, baseline) && (unit.empty() || screenShows(unit, 1, false, unitX, baseline - 7));
+  };
+  for (const LargeText &text : sizes)
+    if (text.lastBaseline > 0 && isFound(text, text.lastLeft, text.lastBaseline)) return true;
+  for (LargeText &text : sizes)
+    for (int baseline = 8; baseline <= sim::PANEL_HEIGHT; baseline++)
+      for (int left = -4; left + text.width <= sim::PANEL_WIDTH + 4; left++) {
+        if (!isFound(text, left, baseline)) continue;
+        text.lastLeft = left;
+        text.lastBaseline = baseline;
+        return true;
+      }
+  return false;
+}
+
+// L: loop mode, A: automatic mode, !: trouble codes. Each kind of screen has its own place for them
+inline bool badgeShows(char letter) {
+  sim::ClockStopped guard;
+  std::string text(1, letter);
+  for (int x : {121, 110}) // black on white, in the top right corner
+    if (screenShows(text, 1, true, x, 1) && sim::panel.pixel(x - 2, 0) && sim::panel.pixel(x + 6, 8)) return true;
+  for (int x : {70, 81, 86}) // white on black, inside a heading
+    if (sim::panel.pixel(0, 0) && sim::panel.pixel(127, 11) && screenShows(text, 1, false, x, 2)) return true;
+
+  const std::string rows = letter == 'L' ? "#..#..#..#..###" : letter == 'A' ? ".#.#.#####.##.#" : ".#..#..#.....#.";
+  for (int y : {27, 19}) { // between the columns of the four values
+    bool same = sim::panel.pixel(60, y) && sim::panel.pixel(66, y + 6);
+    for (int i = 0; i < 15 && same; i++) same = sim::panel.pixel(62 + i % 3, y + 1 + i / 3) == (rows[i] != '#');
+    if (same) return true;
+  }
+  return false;
 }
 
 #define ASSERT_SCREEN(name) assertScreenAt(name, __LINE__)
