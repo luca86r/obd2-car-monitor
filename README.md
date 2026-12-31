@@ -14,7 +14,8 @@ An **ESP32** project that displays PIDs from a car through the OBD2 interface.
   - [🪛 6. Hardware](#-6-hardware)
     - [📃 6.1. Parts](#-61-parts)
     - [🪡 6.2. Wiring](#-62-wiring)
-  - [🧪 7. Tests](#-7-tests)
+  - [🖥️ 7. Demo of the screens](#️-7-demo-of-the-screens)
+  - [🧪 8. Tests](#-8-tests)
 
 ## 📄 1. Features
 Features list:
@@ -118,6 +119,10 @@ See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/
 
 ![Fritzing](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.jpg?raw=true)
 
-## 🧪 7. Tests
+## 🖥️ 7. Demo of the screens
+Shows every screen on the real display, with made-up values and without a car: `pio run -e demo -t upload`.
+Click for the next screen, double click for the previous one, long press to start the automatic sequence again. To go back to the normal firmware: `pio run -t upload`.
+
+## 🧪 8. Tests
 The firmware can be tested on a computer, without the hardware, against a simulated dongle and car: `pio test -e native`.
 See [test/README.md](https://github.com/luca86r/obd2-car-monitor/blob/master/test/README.md)

@@ -30,6 +30,7 @@ typedef bool boolean;
 #define PROGMEM
 #define pgm_read_byte(address) (*(const uint8_t *)(address))
 #define PI 3.1415926535897932384626433832795
+#define constrain(amt, low, high) ((amt) < (low) ? (low) : ((amt) > (high) ? (high) : (amt)))
 #define radians(degrees) ((degrees) * PI / 180)
 
 class __FlashStringHelper;
@@ -119,6 +120,17 @@ public:
   using Print::write;
 };
 extern HardwareSerial Serial;
+
+struct EspClass {
+  const char *getChipModel() { return "ESP32-SIM"; }
+  uint8_t getChipRevision() { return 3; }
+  uint8_t getChipCores() { return 2; }
+  uint32_t getCpuFreqMHz() { return 240; }
+  uint32_t getFlashChipSize() { return 4 * 1024 * 1024; }
+  uint32_t getPsramSize() { return 0; }
+  uint32_t getFreeHeap() { return 280 * 1024; }
+};
+inline EspClass ESP;
 
 // FreeRTOS, as exposed by the ESP32 core
 typedef void *TaskHandle_t;

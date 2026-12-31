@@ -11,12 +11,14 @@ Clang is required: on a Mac it comes with the Xcode command line tools. The firm
 |---|---|
 | `test_elm327` | Reading and decoding of PIDs and trouble codes, with the real ELMduino library |
 | `test_display` | Every screen, compared with the images in `screens/` |
+| `test_screens` | The new screens, not used by the firmware yet, compared with the images in `screens/` |
+| `test_demo` | The demo: every screen in turn, and the button |
 | `test_firmware` | The whole firmware: button, modes, DPF regeneration, trouble codes, reconnection, saved preferences |
 
 `support/` holds the simulator (`DeviceSim`) and the helpers. GitHub Actions runs the tests and builds the firmware on every pull request and on every push to `master`.
 
 - **A test is "skipped":** it describes a known bug that is still open. When the bug is fixed the test fails, as a reminder to replace `knownBug()` with `boot()`.
-- **A screen changed on purpose:** run `UPDATE_SCREENS=1 pio test -e native -f test_display` and look at the new images before committing them. After a failure, the actual screens are in `.pio/screens`.
+- **A screen changed on purpose:** run `UPDATE_SCREENS=1 pio test -e native -f test_display -f test_screens` and look at the new images before committing them. After a failure, the actual screens are in `.pio/screens`.
 
 ## To check in the car before a release
 
