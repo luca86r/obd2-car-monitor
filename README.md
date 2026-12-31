@@ -14,6 +14,7 @@ An **ESP32** project that displays PIDs from a car through the OBD2 interface.
   - [🪛 6. Hardware](#-6-hardware)
     - [📃 6.1. Parts](#-61-parts)
     - [🪡 6.2. Wiring](#-62-wiring)
+  - [🧪 7. Tests](#-7-tests)
 
 ## 📄 1. Features
 Features list:
@@ -116,3 +117,7 @@ See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/
 [Fritzing](https://fritzing.org/) project: [sketch-fritzing.fzz](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.fzz)
 
 ![Fritzing](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.jpg?raw=true)
+
+## 🧪 7. Tests
+The firmware can be tested on a computer, without the hardware, against a simulated dongle and car: `pio test -e native`.
+See [test/README.md](https://github.com/luca86r/obd2-car-monitor/blob/master/test/README.md)
