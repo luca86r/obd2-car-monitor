@@ -135,22 +135,35 @@ void test_a_pid_without_answer_has_no_value_and_recovers() {
   boot([] {
     sim::car.oilTemp = 90;
     connectDongle();
-    TEST_ASSERT_TRUE(readPid(OIL_TEMP) != PID_NO_VALUE);
+    TEST_ASSERT_EQUAL_FLOAT(90, readPid(OIL_TEMP));
     sim::car.failing = {"015C"};
-    TEST_ASSERT_EQUAL_FLOAT(PID_NO_VALUE, readPid(OIL_TEMP, 2500));
+    TEST_ASSERT_FLOAT_IS_NAN(readPid(OIL_TEMP, 3500));
     sim::car.failing.clear();
     TEST_ASSERT_EQUAL_FLOAT(90, readPid(OIL_TEMP, 2500));
   });
 }
 
 void test_a_real_reading_of_minus_one_is_not_a_missing_value() {
-  knownBug("-1 means both 'no value' and a real -1", [] {
+  boot([] {
     sim::car.coolantTemp = -1;
     connectDongle();
-    float real = readPid(ENG_COOLANT_TEMP);
+    TEST_ASSERT_EQUAL_FLOAT(-1, readPid(ENG_COOLANT_TEMP));
     sim::car.failing = {"0105"};
-    float missing = readPid(ENG_COOLANT_TEMP, 2500);
-    TEST_ASSERT_TRUE(real != missing);
+    TEST_ASSERT_FLOAT_IS_NAN(readPid(ENG_COOLANT_TEMP, 3500));
+    TEST_ASSERT_EQUAL(-1, manager.getPercentageForPID(ENG_COOLANT_TEMP));
+  });
+}
+
+void test_one_failed_read_keeps_the_last_value() {
+  boot([] {
+    sim::car.rpm = 850;
+    connectDongle();
+    TEST_ASSERT_EQUAL_FLOAT(850, readPid(ENG_RPM));
+    sim::car.failing = {"010C"};
+    double since = sim::nowMs();
+    while (sim::dongle.count("010C", since) == 0) request({ENG_RPM}, 25);
+    sim::car.failing.clear();
+    for (int i = 0; i < 60; i++) TEST_ASSERT_EQUAL_FLOAT(850, readPid(ENG_RPM, 50));
   });
 }
 
@@ -306,6 +319,7 @@ int main() {
   RUN_TEST(test_reads_extreme_values);
   RUN_TEST(test_a_pid_without_answer_has_no_value_and_recovers);
   RUN_TEST(test_a_real_reading_of_minus_one_is_not_a_missing_value);
+  RUN_TEST(test_one_failed_read_keeps_the_last_value);
   RUN_TEST(test_percentage_follows_the_range_of_the_pid);
   RUN_TEST(test_polls_only_the_pids_in_use);
   RUN_TEST(test_polls_again_only_after_the_minimum_delay);

@@ -1,6 +1,7 @@
 #include <Arduino.h>
 
-#define PID_NO_VALUE -1
+// Not a number, so it is different from any real reading. Check it with isnan(), never with ==
+#define PID_NO_VALUE NAN
 
 class PidObj {
 	public:
@@ -13,6 +14,7 @@ class PidObj {
         String getUnit();
         float getFValue();
         void setFValue(float value);
+        void setReadFailed();
         int getFDecimalPoint();
         float getFMinValue();
         float getFMaxValue();
@@ -30,6 +32,9 @@ class PidObj {
 
         // Float value of the PID (volatile: written by ELM327 task, read by main loop)
         volatile float fValue = PID_NO_VALUE;
+
+        // Reads failed since the last good one
+        int failedReads = 0;
 
         // Decimal point of the float value of the PID
         int fDecimalPoint = 0;

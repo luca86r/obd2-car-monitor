@@ -24,6 +24,9 @@ const unsigned long READ_ELM327_DATA_DELAY = 0;
 // Read PID data if it was getted in the last X ms
 const unsigned long READ_ELM327_DATA_GET_LIMIT_MS = 5000;
 
+// Consecutive failed reads after which a PID has no value
+const int PID_MAX_FAILED_READS = 2;
+
 // Enable prefetch of PID's value
 const bool PIDS_PREFETCH_ENABLED = false;
 

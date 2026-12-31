@@ -60,7 +60,9 @@ void setCurrentPidSettings(managed_pids pid, bool pidsRotating, bool pidsAuto, b
 }
 
 void loadPreferences() {
-  managed_pids pid = (managed_pids)preferences.getInt(PREF_CURRENT_SHOWED_PID);
+  int savedPid = preferences.getInt(PREF_CURRENT_SHOWED_PID);
+  bool isValid = savedPid >= 0 && savedPid <= MANAGED_PIDS_COUNT; // MANAGED_PIDS_COUNT is the DTC screen
+  managed_pids pid = isValid ? (managed_pids)savedPid : BATTERY_VOLTAGE;
   bool pidsRotating = preferences.getBool(PREF_DISPLAY_PIDS_ROTATING);
   bool pidsAuto = preferences.getBool(PREF_DISPLAY_PIDS_AUTO);
 
@@ -90,6 +92,8 @@ void setPrevPid() {
   }
 }
 
+// enableRotationAtTheEnd is true for the button, false for the automatic rotation. Only the button saves the
+// preferences: the rotation would write to flash every few seconds
 void setNextPid(bool enableRotationAtTheEnd) {
 
   bool increase = true;
@@ -117,7 +121,7 @@ void setNextPid(bool enableRotationAtTheEnd) {
     i = (abs(i + 1)) % (MANAGED_PIDS_COUNT + 1);
   }
 
-  setCurrentPidSettings((managed_pids)i, rotate, false, true);
+  setCurrentPidSettings((managed_pids)i, rotate, false, enableRotationAtTheEnd);
 
   // PID CAT_TEMP_B1S2, CAT_TEMP_B2S1 and CAT_TEMP_B2S2 are grouped with CAT_TEMP_B1S1; skipping..
   if (i == CAT_TEMP_B1S2 || i == CAT_TEMP_B2S1 || i == CAT_TEMP_B2S2) {
@@ -135,7 +139,7 @@ String getStringDataForPid(managed_pids pid, bool prefetchNext) {
   float value = elm327Manager.getDataForPID(pid, prefetchNext);
   String sValue = "- ";
 
-  if (value != PID_NO_VALUE) {
+  if (!isnan(value)) {
     sValue = String(value, elm327Manager.getDecimalPointForPID(pid));
   }
 
@@ -259,7 +263,8 @@ void displayData() {
       return;
     }
 
-    bool isCoolantCold = elm327Manager.getDataForPID(ENG_COOLANT_TEMP, false) < ENGINE_COOLANT_IS_COLD_THRESHOLD;
+    // Written so that a temperature not read yet counts as cold
+    bool isCoolantCold = !(elm327Manager.getDataForPID(ENG_COOLANT_TEMP, false) >= ENGINE_COOLANT_IS_COLD_THRESHOLD);
     if (isEngineStarted && millis() > AUTO_DISPLAY_BATTERY_ON_START_FOR_MILLIS && isCoolantCold) {
       
       // On engine started and system uptime is greater than 30 seconds and engine coolant is cold, display ENG_COOLANT_TEMP PID
