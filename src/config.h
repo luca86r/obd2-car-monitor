@@ -40,3 +40,6 @@ const unsigned long ENGINE_COOLANT_IS_COLD_THRESHOLD = 65;
 
 // Interval between DTC (Diagnostic Trouble Code) polling reads, in milliseconds (default: 5 minutes)
 const unsigned long DTC_CHECK_INTERVAL_MS = 300000;
+
+// Delay before trying again when a DTC read fails, in milliseconds
+const unsigned long DTC_RETRY_INTERVAL_MS = 10000;
