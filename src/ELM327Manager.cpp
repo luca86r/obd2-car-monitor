@@ -1,6 +1,8 @@
 #include "ELM327Manager.h"
 #include "config.h"
 
+// Longest response accepted. The default of ELMduino (128) is too short for more than about 20 DTCs
+const uint16_t ELM327_PAYLOAD_LEN = 256;
 
 void ELM327Manager::checkOrInit(BluetoothSerial *btSerial) {
 
@@ -11,9 +13,9 @@ void ELM327Manager::checkOrInit(BluetoothSerial *btSerial) {
   DBG_PRINTLN("ELM327, begining...");
 
 #ifdef DEBUG_MODE
-  if (!deviceELM327.begin(*btSerial, true, 2000)) {
+  if (!deviceELM327.begin(*btSerial, true, 2000, '0', ELM327_PAYLOAD_LEN)) {
 #else
-  if (!deviceELM327.begin(*btSerial, false, 2000)) {
+  if (!deviceELM327.begin(*btSerial, false, 2000, '0', ELM327_PAYLOAD_LEN)) {
 #endif
       DBG_PRINTLN("Couldn't connect to OBD scanner - Phase 2");
       isDeviceELM327Initialized = false;
@@ -38,7 +40,7 @@ bool ELM327Manager::isInitialized() {
 
 void ELM327Manager::resetInitState() {
     isDeviceELM327Initialized = false;
-    dtcFirstRead = false;
+    nextDtcReadDelayMs = 0;
     dtcCount = 0;
 }
 
@@ -254,6 +256,7 @@ void ELM327Manager::readAllData() {
   }
 
   isReadCompleted = isNonBlockingReadCompleted(getNameForPID(currentReadingPid), value);
+  isPidQueryPending = !isReadCompleted;
   if (isReadCompleted) {
     if(deviceELM327.nb_rx_state != ELM_SUCCESS) {
       value = PID_NO_VALUE;
@@ -295,13 +298,47 @@ int32_t ELM327Manager::readDpfDirtLevel() {
   return deviceELM327.processPID(0x22, 0x3275, 1, 1);
 }
 
+// Blocking. Call it only when isDtcReadDue(): a new command would abort a PID query still waiting for its response
 void ELM327Manager::readDTCCodes() {
-  deviceELM327.currentDTCCodes(true);
-  dtcCount = deviceELM327.DTC_Response.codesFound;
-  memcpy(dtcCodes, deviceELM327.DTC_Response.codes, sizeof(dtcCodes));
+  bool success = deviceELM327.sendCommand_Blocking("03") == ELM_SUCCESS && parseDTCCodes(deviceELM327.payload);
+
+  // After a failure keep the codes already known and try again soon
   lastDtcReadMs = millis();
-  dtcFirstRead = true;
-  DBG_PRINTLN("DTC count: " + String(dtcCount));
+  nextDtcReadDelayMs = success ? DTC_CHECK_INTERVAL_MS : DTC_RETRY_INTERVAL_MS;
+  DBG_PRINTLN("DTC read " + String(success ? "ok" : "failed") + ", count: " + String(dtcCount));
+}
+
+// Response on CAN: "43", number of codes (2 hex digits), then 4 hex digits for each code.
+// ELM327::currentDTCCodes() is not used because it expects 8 digits for each code and skips half of them.
+bool ELM327Manager::parseDTCCodes(const char* response) {
+
+  const char* data = strstr(response, "43");
+  if (data == NULL || strlen(data) < 4) {
+    return false;
+  }
+
+  char countDigits[3] = {data[2], data[3], '\0'};
+  unsigned int count = strtoul(countDigits, NULL, 16);
+  data += 4;
+  if (strlen(data) < count * 4) {
+    return false;
+  }
+
+  count = min(count, (unsigned int)DTC_MAX_CODES);
+  for (unsigned int i = 0; i < count; i++, data += 4) {
+    char firstDigit[2] = {data[0], '\0'};
+    unsigned int first = strtoul(firstDigit, NULL, 16);
+
+    // The first digit holds the system (2 bits) and the first number of the code (2 bits)
+    dtcCodes[i][0] = "PCBU"[first >> 2];
+    dtcCodes[i][1] = '0' + (first & 3);
+    memcpy(&dtcCodes[i][2], data + 1, 3);
+    dtcCodes[i][5] = '\0';
+  }
+
+  // Last, because the display task reads the codes up to this count
+  dtcCount = count;
+  return true;
 }
 
 uint8_t ELM327Manager::getDTCCount() {
@@ -314,7 +351,7 @@ const char* ELM327Manager::getDTCCode(int index) {
 }
 
 bool ELM327Manager::isDtcReadDue() {
-  return !dtcFirstRead || (millis() - lastDtcReadMs >= DTC_CHECK_INTERVAL_MS);
+  return !isPidQueryPending && (millis() - lastDtcReadMs >= nextDtcReadDelayMs);
 }
 
 

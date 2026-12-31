@@ -53,16 +53,18 @@ class ELM327Manager {
                 volatile uint8_t dtcCount = 0;
                 char dtcCodes[DTC_MAX_CODES][DTC_CODE_LEN];
                 unsigned long lastDtcReadMs = 0;
-                bool dtcFirstRead = false;
+                unsigned long nextDtcReadDelayMs = 0; // 0: read as soon as possible
 
                 unsigned long pidsLastGetDataMs[MANAGED_PIDS_COUNT] = {0};
                 unsigned long pidsLastReadFromEmlMs[MANAGED_PIDS_COUNT] = {0};
                 managed_pids currentReadingPid = BATTERY_VOLTAGE;
+                bool isPidQueryPending = false; // sent, response not complete yet
 
                 managed_pids nextPidToRead();
                 bool isRecentlyGetData(managed_pids pid);
                 bool isTimeToReadFromEml(managed_pids pid);
                 bool isNonBlockingReadCompleted(String pidName, float value);
+                bool parseDTCCodes(const char* response);
                 int32_t readRegenerationStatus();
                 int32_t readKmsSinceDpf();
                 int32_t readDpfDirtLevel();
