@@ -52,7 +52,8 @@ void test_chart() {
     for (int i = 0; i < Screens::CHART_POINTS; i++) history[i] = 0.5 + (i * 7 % 64) / 100.0;
     screens.chart(MANIFOLD, history, ALL);
     ASSERT_SCREEN("S2_chart");
-    for (int i = 0; i < 90; i++) history[i] = NAN; // just started
+    // Just started. With this number of points none falls halfway between two pixels, where computers may round differently
+    for (int i = 0; i < 96; i++) history[i] = NAN;
     screens.chart(MANIFOLD, history, NO_STATUS);
     ASSERT_SCREEN("S2_chart_just_started");
     for (float &point : history) point = NAN;
