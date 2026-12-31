@@ -1,0 +1,6 @@
+{
+  "name": "DeviceSim",
+  "version": "1.0.0",
+  "description": "Simulated ESP32, OBD2 dongle and car used by the native tests",
+  "build": { "libCompatMode": "off" }
+}
