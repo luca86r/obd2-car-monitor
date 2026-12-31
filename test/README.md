@@ -1,0 +1,30 @@
+# Tests
+
+```sh
+pio test -e native                    # everything, about 20 seconds
+pio test -e native -f test_firmware   # one suite
+```
+
+The firmware is compiled for the computer and connected to a simulated ESP32, OBD2 dongle and car. Time is virtual, so five minutes in the car take an instant.
+
+| Suite | What it covers |
+|---|---|
+| `test_elm327` | Reading and decoding of PIDs and trouble codes, with the real ELMduino library |
+| `test_display` | Every screen, compared with the images in `screens/` |
+| `test_firmware` | The whole firmware: button, modes, DPF regeneration, trouble codes, reconnection, saved preferences |
+
+`support/` holds the simulator (`DeviceSim`) and the helpers. GitHub Actions runs the tests and builds the firmware on every pull request and on every push to `master`.
+
+- **A test is "skipped":** it describes a known bug that is still open. When the bug is fixed the test fails, as a reminder to replace `knownBug()` with `boot()`.
+- **A screen changed on purpose:** run `UPDATE_SCREENS=1 pio test -e native -f test_display` and look at the new images before committing them. After a failure, the actual screens are in `.pio/screens`.
+
+## To check in the car before a release
+
+The simulator does not cover real Bluetooth, the timing of a real dongle, the two cores running truly in parallel, or the physical display.
+
+1. First start with the saved pairing erased (`pio run -t erase`, then upload): the dongle is found and the battery voltage appears.
+2. Switch off and on again: it reconnects without a new search and shows the last screen used.
+3. Engine running: RPM, coolant temperature and manifold pressure are plausible and follow the car.
+4. Unplug the dongle for a minute and plug it back in: the loading screen appears, then the values return.
+5. Trouble codes: the list matches the one of another OBD2 reader, ideally with two or more codes stored.
+6. Leave it running for at least 30 minutes: no restarts, no frozen screen.
