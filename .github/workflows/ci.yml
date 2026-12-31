@@ -69,3 +69,5 @@ jobs:
         run: pio run
         env:
           PLATFORMIO_BUILD_SRC_FLAGS: -DDEBUG_MODE
+      - name: Demo of the screens
+        run: pio run -e demo
