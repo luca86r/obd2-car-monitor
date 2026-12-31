@@ -38,6 +38,16 @@ void PidObj::setFValue(float value) {
     DBG_PRINT("Set: ");
     DBG_PRINTLN(value);
     fValue = value;
+    failedReads = 0;
+}
+
+// A single failed read is not enough to drop the last value: it would look like a stopped engine or like the end
+// of a DPF regeneration
+void PidObj::setReadFailed() {
+    failedReads++;
+    if (failedReads >= PID_MAX_FAILED_READS) {
+        fValue = PID_NO_VALUE;
+    }
 }
 
 int PidObj::getFDecimalPoint() {

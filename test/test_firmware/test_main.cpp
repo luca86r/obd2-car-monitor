@@ -228,8 +228,8 @@ void test_loop_mode_rotates_every_five_seconds() {
   });
 }
 
-void test_loop_mode_keeps_the_manual_choice() {
-  knownBug("loop mode overwrites the saved screen every 5 seconds", [] {
+void test_loop_mode_does_not_write_to_flash() {
+  boot([] {
     start();
     enterLoopMode();
     runFor(1000);
@@ -330,7 +330,7 @@ void test_auto_shows_the_egr_error_when_the_engine_stops() {
 }
 
 void test_auto_survives_a_missed_rpm_reading() {
-  knownBug("one missed RPM reading is taken for a stopped engine", [] {
+  boot([] {
     sim::car.rpm = 850;
     startAuto("Oil");
     runFor(45000);
@@ -340,6 +340,17 @@ void test_auto_survives_a_missed_rpm_reading() {
     sim::car.failing.clear();
     bool alwaysOil = !runUntil([] { return !screenShows("Oil"); }, 3000);
     TEST_ASSERT_TRUE(alwaysOil);
+  });
+}
+
+void test_auto_with_the_ignition_off_shows_the_battery() {
+  boot([] {
+    sim::car.rpm = 850;
+    startAuto("Oil");
+    runFor(45000);
+    sim::car.ecuOn = false; // the dongle stays powered, the ECU stops answering
+    ASSERT_WITHIN_MS(5000, screenShows("EGR Error"));
+    ASSERT_WITHIN_MS(15000, screenShows("Battery") && screenShows("12.60v", 3));
   });
 }
 
@@ -366,6 +377,20 @@ void test_regeneration_takes_over_every_mode_then_gives_back() {
       TEST_ASSERT_EQUAL(mode == 2, autoMode());
       if (mode != 1) ASSERT_SHOWS("Oil");
     });
+}
+
+void test_one_missed_reading_does_not_end_the_regeneration() {
+  boot([] {
+    sim::car.dpfRegeneration = 45;
+    start();
+    ASSERT_WITHIN_MS(20000, cleaning());
+    sim::car.failing = {"223274"};
+    double since = sim::nowMs();
+    ASSERT_WITHIN_MS(6000, sim::dongle.count("223274", since) == 1);
+    sim::car.failing.clear();
+    bool alwaysShown = !runUntil([] { return !cleaning() && !screenShows("DPF Regen."); }, 6000);
+    TEST_ASSERT_TRUE(alwaysShown);
+  });
 }
 
 // ---------------------------------------------------------------- trouble codes
@@ -484,11 +509,12 @@ void test_the_mode_survives_a_power_cycle() {
 }
 
 void test_an_invalid_saved_screen_is_ignored() {
-  knownBug("the saved screen is used without checking it", [] {
-    sim::flash.values["OBD2CarMonitor/ShowedPid"] = "42";
-    start();
-    ASSERT_SHOWS("Battery");
-  });
+  for (const char *saved : {"42", "16", "-1"})
+    boot([saved] {
+      sim::flash.values["OBD2CarMonitor/ShowedPid"] = saved;
+      start();
+      ASSERT_SHOWS("Battery");
+    });
 }
 
 int main() {
@@ -504,7 +530,7 @@ int main() {
   RUN_TEST(test_every_screen_shows_the_value_of_the_car);
   RUN_TEST(test_the_value_follows_the_car);
   RUN_TEST(test_loop_mode_rotates_every_five_seconds);
-  RUN_TEST(test_loop_mode_keeps_the_manual_choice);
+  RUN_TEST(test_loop_mode_does_not_write_to_flash);
   RUN_TEST(test_long_press_toggles_automatic_mode);
   RUN_TEST(test_click_leaves_automatic_mode);
   RUN_TEST(test_auto_shows_the_battery_with_the_engine_off);
@@ -513,7 +539,9 @@ int main() {
   RUN_TEST(test_auto_shows_a_clogged_filter);
   RUN_TEST(test_auto_shows_the_egr_error_when_the_engine_stops);
   RUN_TEST(test_auto_survives_a_missed_rpm_reading);
+  RUN_TEST(test_auto_with_the_ignition_off_shows_the_battery);
   RUN_TEST(test_regeneration_takes_over_every_mode_then_gives_back);
+  RUN_TEST(test_one_missed_reading_does_not_end_the_regeneration);
   RUN_TEST(test_no_codes);
   RUN_TEST(test_a_code_is_reported_soon_after_connecting);
   RUN_TEST(test_reading_the_codes_does_not_disturb_the_pids);

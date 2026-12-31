@@ -12,6 +12,10 @@ void ELM327Manager::checkOrInit(BluetoothSerial *btSerial) {
 
   DBG_PRINTLN("ELM327, begining...");
 
+  // ELM327::begin() allocates a new buffer without releasing the one of the previous connection
+  free(deviceELM327.payload);
+  deviceELM327.payload = NULL;
+
 #ifdef DEBUG_MODE
   if (!deviceELM327.begin(*btSerial, true, 2000, '0', ELM327_PAYLOAD_LEN)) {
 #else
@@ -104,8 +108,13 @@ String ELM327Manager::getUnitForPID(managed_pids pid) {
 
 int ELM327Manager::getPercentageForPID(managed_pids pid) {
 
-  PidObj pObj = pidDefs[pid];
-  return (pObj.getFValue() - pObj.getFMinValue()) * 100 / (pObj.getFMaxValue() - pObj.getFMinValue());
+  PidObj& pObj = pidDefs[pid];
+  float value = pObj.getFValue();
+  if (isnan(value)) {
+    return -1; // no bar
+  }
+
+  return (value - pObj.getFMinValue()) * 100 / (pObj.getFMaxValue() - pObj.getFMinValue());
 }
 
 int ELM327Manager::getDecimalPointForPID(managed_pids pid) {
@@ -258,11 +267,13 @@ void ELM327Manager::readAllData() {
   isReadCompleted = isNonBlockingReadCompleted(getNameForPID(currentReadingPid), value);
   isPidQueryPending = !isReadCompleted;
   if (isReadCompleted) {
-    if(deviceELM327.nb_rx_state != ELM_SUCCESS) {
-      value = PID_NO_VALUE;
+    if (deviceELM327.nb_rx_state == ELM_SUCCESS) {
+      pObj.setFValue(value);
     }
-    
-    pObj.setFValue(value);
+    else {
+      pObj.setReadFailed();
+    }
+
     pidsLastReadFromEmlMs[currentReadingPid] = millis();
 
     currentReadingPid = nextPidToRead();
