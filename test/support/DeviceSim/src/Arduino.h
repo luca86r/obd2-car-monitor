@@ -11,8 +11,11 @@
 #include <string>
 
 using std::abs;
+using std::isinf;
+using std::isnan;
 using std::max;
 using std::min;
+using std::round;
 
 typedef uint8_t byte;
 typedef bool boolean;
