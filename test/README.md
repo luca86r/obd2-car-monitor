@@ -5,7 +5,7 @@ pio test -e native                    # everything, about 20 seconds
 pio test -e native -f test_firmware   # one suite
 ```
 
-The firmware is compiled for the computer and connected to a simulated ESP32, OBD2 dongle and car. Time is virtual, so five minutes in the car take an instant.
+Clang is required: on a Mac it comes with the Xcode command line tools. The firmware is compiled for the computer and connected to a simulated ESP32, OBD2 dongle and car. Time is virtual, so five minutes in the car take an instant.
 
 | Suite | What it covers |
 |---|---|
