@@ -1,6 +1,9 @@
 # OBD2 Car Monitor
 An **ESP32** project that displays PIDs from a car through the OBD2 interface.
 
+> [!IMPORTANT]
+> The code is written for one specific set of hardware, the only one it has been tried on: an ESP32 DevKitC v1, a 128x64 SSD1306 display, a vGate vLinker MC+ dongle and an Opel Astra J (A17DTR). See it as a working example, not as a list of requirements: other boards, dongles and cars are welcome. [Using different hardware](#-73-using-different-hardware) explains what may need to change.
+
 - [OBD2 Car Monitor](#obd2-car-monitor)
   - [📄 1. Features](#-1-features)
   - [🎛️ 2. Working modes](#️-2-working-modes)
@@ -15,6 +18,7 @@ An **ESP32** project that displays PIDs from a car through the OBD2 interface.
   - [🪛 7. Hardware](#-7-hardware)
     - [📃 7.1. Parts](#-71-parts)
     - [🪡 7.2. Wiring](#-72-wiring)
+    - [🧩 7.3. Using different hardware](#-73-using-different-hardware)
   - [🖥️ 8. Demo of the screens](#️-8-demo-of-the-screens)
   - [🧪 9. Tests](#-9-tests)
 
@@ -106,6 +110,8 @@ Tested with:
 Currently tested with the following cars/engines:
 * Opel/Vauxhall Astra J (Engine code A17DTR)
 
+On other cars expect the standard PIDs to work if the engine control unit supports them, but not the DPF ones: see [Using different hardware](#-73-using-different-hardware).
+
 ## 📟️ 6. Supported PIDs
 See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/ELM327Manager.h)
 
@@ -140,6 +146,20 @@ See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/
 [Fritzing](https://fritzing.org/) project: [sketch-fritzing.fzz](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.fzz)
 
 ![Fritzing](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.jpg?raw=true)
+
+### 🧩 7.3. Using different hardware
+This is what the code takes for granted today, and where to look if your hardware is different. Nothing outside the "Tried with" column has been tested yet.
+
+| | **Tried with** | **What the code expects** | **Where to change it** |
+|---|---|---|---|
+| Board | ESP32 DevKitC v1 (ESP32-D0WDQ6, 4 MB of flash, no PSRAM) | An original ESP32 with at least 4 MB of flash. The ESP32-S2, S3, C3 and C6 cannot work: they have no Bluetooth Classic | `platformio.ini` |
+| Display | SSD1306, 128x64, I2C | I2C address `0x3C`, SDA on GPIO 21 and SCL on GPIO 22. The screens are drawn for 128x64 pixels in one color. Displays with another controller, such as the SH1106, need another library | `src/main.cpp`, `src/Screens.cpp` |
+| Button | Push button between GPIO 13 and GND | The internal pull-up is used, no resistor needed | `BUTTON_MAIN` in `src/main.cpp` |
+| OBD2 dongle | vGate vLinker MC+ | ELM327 commands over Bluetooth Classic. It is searched by name, "vLinker MC-Android" on a new device | [Setup page](#️-3-setup-from-the-phone), no need to change the code |
+| Car | Opel Astra J, A17DTR diesel engine | CAN bus, with the engine control unit at the address `7E0` | `src/ELM327Manager.cpp` |
+| DPF PIDs | Opel Astra J, A17DTR diesel engine | `DPF_DIRT_LEVEL`, `DPF_KMS_SINCE` and `DPF_REGEN_STATUS` are specific to the manufacturer. Other cars use other codes, or do not have them | `src/ELM327Manager.cpp` |
+
+Have you tried it on something else? [Open an issue](https://github.com/luca86r/obd2-car-monitor/issues) with the board, the display, the dongle, the car and what worked or did not: it helps the next person, even if everything worked. Pull requests that add other hardware are welcome, as long as the one above keeps working.
 
 ## 🖥️ 8. Demo of the screens
 Shows every screen on the real display, with made-up values and without a car: `pio run -e demo -t upload`.
