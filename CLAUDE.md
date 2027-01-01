@@ -18,7 +18,7 @@ pio test -e native -f test_firmware   # one suite
 
 `pio run -e demo -t upload` flashes `demo/main.cpp` instead of the firmware: every screen in turn on the real display, with made-up values and no Bluetooth.
 
-There is no linter. CI (`.github/workflows/ci.yml`) runs the tests and builds the firmware, with and without `DEBUG_MODE`.
+There is no linter. CI (`.github/workflows/`) runs the tests and builds the firmware, with and without `DEBUG_MODE`, and the demo.
 
 ### Tests
 
@@ -42,7 +42,7 @@ For serial debug output, uncomment `DEBUG_MODE` in `src/config.h`. Log with the 
 The only hardware tried so far is one ESP32 DevKitC v1, one 128x64 SSD1306, one vLinker MC+ dongle and an Opel Astra J (A17DTR). It is a use case, not a requirement:
 
 - Do not present what was seen on it as true for every board, dongle or car. Say what was tested and what is an assumption.
-- A new assumption about the hardware goes in the table of README 7.3, and better still in `src/config.h` or in the setup page than in the middle of the code.
+- A new assumption about the hardware goes in the table "Using different hardware" of the README, and better still in `src/config.h` or in the setup page than in the middle of the code.
 - Support for other hardware must leave this one working.
 
 ## Architecture
