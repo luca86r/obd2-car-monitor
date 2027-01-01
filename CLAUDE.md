@@ -20,6 +20,8 @@ pio test -e native -f test_firmware   # one suite
 
 There is no linter. CI (`.github/workflows/`) runs the tests and builds the firmware, with and without `DEBUG_MODE`, and the demo.
 
+To release, push a tag such as `1.2.0`: `release.yml` builds the files and leaves a draft release, to publish after adding the notes. Never upload files built on your own computer, they contain its paths.
+
 ### Tests
 
 The `native` environment compiles `src/` unmodified against `test/support/DeviceSim`, a simulated ESP32, ELM327 dongle, car and SSD1306 panel; see `test/README.md`.

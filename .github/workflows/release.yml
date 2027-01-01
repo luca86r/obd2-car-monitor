@@ -1,0 +1,44 @@
+name: Release
+
+# A tag such as 1.2.0 builds the firmware and prepares a draft of the release: add the notes, then publish it
+on:
+  push:
+    tags: ["[0-9]*"]
+
+permissions:
+  contents: write
+
+env:
+  PLATFORMIO_VERSION: 6.2.0
+
+jobs:
+  release:
+    name: Firmware to download
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install platformio==$PLATFORMIO_VERSION
+      - run: pio run
+      - name: One file for the first installation, one for updating from the setup page
+        run: |
+          name="obd2-car-monitor-$GITHUB_REF_NAME"
+          build=.pio/build/esp32dev
+          mkdir release
+          cp $build/firmware.bin "release/$name-update.bin"
+          pio pkg exec -p tool-esptoolpy -- esptool.py --chip esp32 merge_bin \
+            --flash_mode dio --flash_freq 40m --flash_size 4MB -o "release/$name-install.bin" \
+            0x1000 $build/bootloader.bin \
+            0x8000 $build/partitions.bin \
+            0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+            0x10000 $build/firmware.bin
+          cd release && sha256sum *.bin | tee SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

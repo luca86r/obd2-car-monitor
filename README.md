@@ -74,19 +74,27 @@ If yours are different, read [Using different hardware](#-using-different-hardwa
 </details>
 
 ### 3. Upload the firmware
+Connect the board to the computer with a USB cable that also carries data. If the board is not found, install the driver of its USB chip, usually CP210x or CH340.
+
+**Ready-made**, if your hardware is the one above:
+1. Download the file ending in `-install.bin` from the [latest release](https://github.com/luca86r/obd2-car-monitor/releases/latest).
+2. Write it at the address `0x0`, in one of these ways:
+   * from the browser (Chrome or Edge on a computer), with [esptool-js](https://espressif.github.io/esptool-js/): press "Connect", choose the board, set the flash address to `0x0`, choose the file and press "Program"
+   * from the command line, with [esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32/installation.html): `esptool write-flash 0x0 <downloaded file>`
+
+This file erases the settings saved on the board. To keep them, [update from the phone](#-setup-from-the-phone).
+
+**From the source code**, to change something:
 1. Install [Visual Studio Code](https://code.visualstudio.com/) with the [PlatformIO extension](https://platformio.org/install/ide?install=vscode), or only the [PlatformIO command line](https://docs.platformio.org/en/latest/core/installation/index.html).
 2. Download this project:
    ```sh
    git clone https://github.com/luca86r/obd2-car-monitor.git
    ```
-3. Connect the board to the computer with a USB cable that also carries data.
-4. Open the folder in Visual Studio Code and press the "Upload" arrow in the bar at the bottom, or run this in the folder:
+3. Open the folder in Visual Studio Code and press the "Upload" arrow in the bar at the bottom, or run this in the folder:
    ```sh
    pio run -t upload
    ```
    The first time it also downloads the compiler and the libraries.
-
-If the board is not found, install the driver of its USB chip, usually CP210x or CH340.
 
 To see all the screens before going to the car, try the [demo](#demo-of-the-screens).
 
@@ -144,9 +152,9 @@ It uses PIDs specific to the manufacturer, see [Using different hardware](#-usin
 
 The car is not read during the setup, because Bluetooth is off. To go back without saving press the button; it also ends by itself after 5 minutes with no phone connected.
 
-**Firmware update.** In the page choose the file `.pio/build/esp32dev/firmware.bin` made by `pio run`. The settings are kept. Some phones do not allow choosing a file in the window that opens by itself: use the browser.
+**Firmware update.** Download the file ending in `-update.bin` from the [latest release](https://github.com/luca86r/obd2-car-monitor/releases/latest) before joining the network of the device, then choose it in the page, under "Device". If you build the firmware yourself the file is `.pio/build/esp32dev/firmware.bin`. The settings are kept. Some phones do not allow choosing a file in the window that opens by itself: use the browser.
 
-**Updating from a version without the setup page (1.1.0 or older).** The first time upload it with the cable (`pio run -t upload`), because the memory is divided differently. The saved dongle is kept.
+**Updating from a version without the setup page (1.1.0 or older).** The first time [upload it with the cable](#3-upload-the-firmware), because the memory is divided differently. With `pio run -t upload` the saved dongle is kept.
 
 <br clear="right">
 
