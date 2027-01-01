@@ -101,6 +101,12 @@ float ELM327Manager::getDataForPID(managed_pids pid, bool prefetchNext) {
   return ((PidObj)pidDefs[pid]).getFValue();
 }
 
+// Like getDataForPID(), but the PID is read less often so as not to slow down the ones on the display
+float ELM327Manager::getDataInBackgroundForPID(managed_pids pid) {
+  pidsLastBackgroundGetMs[pid] = millis();
+  return pidDefs[pid].getFValue();
+}
+
 const char* ELM327Manager::getUnitForPID(managed_pids pid) {
 
   return ((PidObj)pidDefs[pid]).getUnit();
@@ -136,7 +142,7 @@ managed_pids ELM327Manager::nextPidToRead() {
   while (!found) {
 
     next = (abs(next + 1)) % MANAGED_PIDS_COUNT;
-    found = isRecentlyGetData((managed_pids)next) && isTimeToReadFromEml((managed_pids)next);
+    found = (isRecentlyGetData((managed_pids)next) || isNeededInBackground((managed_pids)next)) && isTimeToReadFromEml((managed_pids)next);
   
     DBG_PRINT("nextPidToRead");
     DBG_PRINT(currentReadingPid);
@@ -154,11 +160,19 @@ bool ELM327Manager::isRecentlyGetData(managed_pids pid) {
   return (millis() - pidsLastGetDataMs[pid]) < READ_ELM327_DATA_GET_LIMIT_MS;
 }
 
+bool ELM327Manager::isNeededInBackground(managed_pids pid) {
+
+  return pidsLastBackgroundGetMs[pid] != 0 && (millis() - pidsLastBackgroundGetMs[pid]) < READ_ELM327_DATA_GET_LIMIT_MS;
+}
+
 bool ELM327Manager::isTimeToReadFromEml(managed_pids pid) {
 
-  PidObj& pObj = pidDefs[pid];
+  unsigned long delayMs = pidDefs[pid].getMinReadDelayFromEmlMs();
+  if (!isRecentlyGetData(pid)) {
+    delayMs = max(delayMs, BACKGROUND_READ_DELAY_MS);
+  }
 
-  return (millis() - pidsLastReadFromEmlMs[pid]) > pObj.getMinReadDelayFromEmlMs();
+  return (millis() - pidsLastReadFromEmlMs[pid]) > delayMs;
 }
 
 void ELM327Manager::readAllData() {

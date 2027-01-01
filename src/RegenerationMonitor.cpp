@@ -65,7 +65,7 @@ RegenerationState RegenerationMonitor::update(const RegenerationReadings& readin
     if (findOutcome(readings) == RegenerationOutcome::DONE) {
       outcome = RegenerationOutcome::DONE; // the kilometers may start again a little later than the end
     }
-    if (nowMs - resultMs >= REGENERATION_RESULT_MS) {
+    if (nowMs - resultMs >= resultDurationMs) {
       state = RegenerationState::IDLE;
     }
   }
@@ -139,5 +139,5 @@ int RegenerationMonitor::getMinutes() {
 }
 
 float RegenerationMonitor::getResultTimeLeft(unsigned long nowMs) {
-  return 1 - (float)(nowMs - resultMs) / REGENERATION_RESULT_MS;
+  return 1 - (float)(nowMs - resultMs) / resultDurationMs;
 }

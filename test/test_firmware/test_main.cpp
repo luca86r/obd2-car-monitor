@@ -265,7 +265,7 @@ void test_loop_mode_does_not_write_to_flash() {
     runFor(1000);
     sim::flash.writes.clear();
     runFor(30000);
-    TEST_ASSERT_EQUAL(0, sim::flash.writes["OBD2CarMonitor/ShowedPid"]);
+    TEST_ASSERT_EQUAL(0, sim::flash.writes["OBD2CarMonitor/ShowedScreen"]);
   });
 }
 
@@ -620,7 +620,7 @@ void test_the_mode_survives_a_power_cycle() {
 void test_an_invalid_saved_screen_is_ignored() {
   for (const char *saved : {"42", "16", "-1"})
     boot([saved] {
-      sim::flash.values["OBD2CarMonitor/ShowedPid"] = saved;
+      sim::flash.values["OBD2CarMonitor/ShowedScreen"] = saved;
       start();
       ASSERT_ON("Battery");
     });

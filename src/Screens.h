@@ -52,6 +52,10 @@ class Screens {
     void noTroubleCodes(const ScreenStatus& status);                                           // D2
     void splash(unsigned long elapsedMs);                                                      // A1
     void connecting();                                                                         // C1
+    void setupHold(float part);                                                                // W0, from 0 to 1
+    void setupNetwork(const char* network, const char* password);                              // W1, with a QR code
+    void setupConnected(const char* address);                                                  // W2
+    void updating();                                                                           // W3
 
   private:
     struct Number {

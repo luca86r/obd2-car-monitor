@@ -1,4 +1,5 @@
 #include "Screens.h"
+#include "QrCode.h"
 
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
@@ -537,5 +538,62 @@ void Screens::connecting() {
       display.fillRect(8 + i * 10, 54, 2, 2, SSD1306_WHITE);
     }
   }
+  display.display();
+}
+
+// === Setup ===
+
+void Screens::setupHold(float part) {
+  if (!begin()) {
+    return;
+  }
+  boldText((WIDTH - boldWidth("Keep holding", 9)) / 2, 22, "Keep holding", 9);
+  smallText(13, 32, "to open the setup");
+  display.drawRect(0, 50, WIDTH, 12, SSD1306_WHITE);
+  display.fillRect(2, 52, roundUp((WIDTH - 4) * constrain(part, 0.0f, 1.0f)), 8, SSD1306_WHITE);
+  display.display();
+}
+
+void Screens::setupNetwork(const char* network, const char* password) {
+  char text[QrCode::MAX_LENGTH + 1];
+  snprintf(text, sizeof(text), "WIFI:T:WPA;S:%s;P:%s;;", network, password);
+  QrCode code(text);
+
+  if (!begin()) {
+    return;
+  }
+  display.fillRect(0, 0, HEIGHT, HEIGHT, SSD1306_WHITE);
+  for (int y = 0; y < QrCode::SIZE; y++) {
+    for (int x = 0; x < QrCode::SIZE; x++) {
+      if (code.isDark(x, y)) {
+        display.fillRect(3 + x * 2, 3 + y * 2, 2, 2, SSD1306_BLACK);
+      }
+    }
+  }
+  smallText(68, 3, "Wi-Fi");
+  smallText(68, 14, network);
+  dottedLine(68, 28, 60);
+  smallText(68, 36, "Password");
+  smallText(68, 47, password);
+  display.display();
+}
+
+void Screens::setupConnected(const char* address) {
+  if (!begin()) {
+    return;
+  }
+  drawHeading("SETUP", "connected");
+  smallText(25, 20, "Open the page");
+  boldText((WIDTH - boldWidth(address, 9)) / 2, 45, address, 9);
+  smallText(16, 54, "Click to go back");
+  display.display();
+}
+
+void Screens::updating() {
+  if (!begin()) {
+    return;
+  }
+  boldText((WIDTH - boldWidth("Updating", 12)) / 2, 32, "Updating", 12);
+  smallText(13, 46, "Do not switch off");
   display.display();
 }

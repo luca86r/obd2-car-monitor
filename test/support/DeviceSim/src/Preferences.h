@@ -7,6 +7,7 @@ class Preferences {
 public:
   bool begin(const char *name, bool readOnly = false, const char *partition = nullptr);
   void end() { ns.clear(); }
+  bool remove(const char *key);
   size_t putInt(const char *key, int32_t value);
   size_t putBool(const char *key, bool value);
   size_t putString(const char *key, const char *value);

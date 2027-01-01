@@ -115,6 +115,19 @@ void test_trouble_codes_and_start() {
   });
 }
 
+void test_setup() {
+  screenTest([](Screens &screens) {
+    screens.setupHold(0.5);
+    ASSERT_SCREEN("W0_setup_hold");
+    screens.setupNetwork("OBD2-SETUP", "48271639");
+    ASSERT_SCREEN("W1_setup_network");
+    screens.setupConnected("192.168.4.1");
+    ASSERT_SCREEN("W2_setup_connected");
+    screens.updating();
+    ASSERT_SCREEN("W3_updating");
+  });
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_one_value);
@@ -122,5 +135,6 @@ int main() {
   RUN_TEST(test_more_values);
   RUN_TEST(test_regeneration);
   RUN_TEST(test_trouble_codes_and_start);
+  RUN_TEST(test_setup);
   return UNITY_END();
 }

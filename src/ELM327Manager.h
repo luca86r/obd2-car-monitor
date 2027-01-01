@@ -1,3 +1,5 @@
+#pragma once
+
 #include "Arduino.h"
 #include "ELMduino.h"
 #include "BluetoothSerial.h"
@@ -33,6 +35,7 @@ class ELM327Manager {
 
                 const char* getNameForPID(managed_pids pid);
                 float getDataForPID(managed_pids pid, bool prefetchNext);
+                float getDataInBackgroundForPID(managed_pids pid);
                 const char* getUnitForPID(managed_pids pid);
                 float getMinForPID(managed_pids pid);
                 float getMaxForPID(managed_pids pid);
@@ -59,12 +62,14 @@ class ELM327Manager {
                 unsigned long nextDtcReadDelayMs = 0; // 0: read as soon as possible
 
                 unsigned long pidsLastGetDataMs[MANAGED_PIDS_COUNT] = {0};
+                unsigned long pidsLastBackgroundGetMs[MANAGED_PIDS_COUNT] = {0};
                 unsigned long pidsLastReadFromEmlMs[MANAGED_PIDS_COUNT] = {0};
                 managed_pids currentReadingPid = BATTERY_VOLTAGE;
                 bool isPidQueryPending = false; // sent, response not complete yet
 
                 managed_pids nextPidToRead();
                 bool isRecentlyGetData(managed_pids pid);
+                bool isNeededInBackground(managed_pids pid);
                 bool isTimeToReadFromEml(managed_pids pid);
                 bool isNonBlockingReadCompleted(String pidName, float value);
                 bool parseDTCCodes(const char* response);

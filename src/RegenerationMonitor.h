@@ -27,6 +27,7 @@ enum class RegenerationOutcome {
 // did not or if the engine was switched off.
 class RegenerationMonitor {
   public:
+    void setResultDuration(unsigned long ms) { resultDurationMs = ms; }
     RegenerationState update(const RegenerationReadings& readings, unsigned long nowMs);
 
     // True if update() needs all the readings and not only the progress
@@ -50,6 +51,7 @@ class RegenerationMonitor {
     bool isLastReadRequested = false;
     bool hasEngineRun = false;
 
+    unsigned long resultDurationMs = 0;
     float progress = 0;
     float levelBefore = 0;
     float kmsBefore = 0;

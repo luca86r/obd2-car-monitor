@@ -8,14 +8,15 @@ An **ESP32** project that displays PIDs from a car through the OBD2 interface.
     - [➰️ 2.2. Loop](#️-22-loop)
     - [🤖 2.3. Automatic](#-23-automatic)
     - [💨 2.4. DPF regeneration](#-24-dpf-regeneration)
-  - [🔌 3. OBD2 (ELM327) Interface compatibility](#-3-obd2-elm327-interface-compatibility)
-  - [🚗 4. Car compatibility](#-4-car-compatibility)
-  - [📟️ 5. Supported PIDs](#️-5-supported-pids)
-  - [🪛 6. Hardware](#-6-hardware)
-    - [📃 6.1. Parts](#-61-parts)
-    - [🪡 6.2. Wiring](#-62-wiring)
-  - [🖥️ 7. Demo of the screens](#️-7-demo-of-the-screens)
-  - [🧪 8. Tests](#-8-tests)
+  - [⚙️ 3. Setup from the phone](#️-3-setup-from-the-phone)
+  - [🔌 4. OBD2 (ELM327) Interface compatibility](#-4-obd2-elm327-interface-compatibility)
+  - [🚗 5. Car compatibility](#-5-car-compatibility)
+  - [📟️ 6. Supported PIDs](#️-6-supported-pids)
+  - [🪛 7. Hardware](#-7-hardware)
+    - [📃 7.1. Parts](#-71-parts)
+    - [🪡 7.2. Wiring](#-72-wiring)
+  - [🖥️ 8. Demo of the screens](#️-8-demo-of-the-screens)
+  - [🧪 9. Tests](#-9-tests)
 
 ## 📄 1. Features
 Features list:
@@ -29,9 +30,10 @@ Features list:
 * Displays the progress of a DPF regeneration while it runs and its result when it ends
 * Manual selection of desired PIDs to display (via button)
 * Remembers last selected PID or mode
-* Loop mode: displays all supported PIDs in sequence
+* Loop mode: displays the screens in sequence
 * Automatic mode: displays specific PIDs based on conditions
-* Gauge display for the manifold pressure and the RPM
+* Screens with one to four values, as a number, an arc or a chart of the last minute
+* Setup from the phone, through a web page on the device: screens, modes, name of the OBD2 dongle, firmware update
 
 ## 🎛️ 2. Working modes
 Supported modes:
@@ -41,29 +43,31 @@ Supported modes:
 * [DPF regeneration](#-dpf-regeneration)
 
 ### 🤏 2.1. Manual
-Manually select the desired PID to display.
-Works with a single press of the main button.
+Manually select the desired screen.
+A single press of the main button shows the next one, a double press the previous one.
 
 ### ➰️ 2.2. Loop
-Cycles through all PIDs in sequence.
+Cycles through the screens in sequence.
 
 To activate this mode:
-1. Use the main button to scroll through PIDs with a single press
-2. After the "RPM" PID comes the screen of the trouble codes, where each press shows the next code
+1. Use the main button to scroll through the screens with a single press
+2. After the last one ("RPM" on a new device) comes the screen of the trouble codes, where each press shows the next code
 3. After the last code, press the main button once more to enable loop mode
 4. The mode is active when the letter "L" appears.
  
 To deactivate the loop mode press the main button once.
 
 ### 🤖 2.3. Automatic
-Display some specific PID based on some specific conditions and preferences:
-* when ignition is off: display the battery voltage
-* when ignition is on (RPM > 0):
-  * display the battery voltage for 30 seconds
-  * display the engine coolant temperature if below 65C° (see also **ENGINE_COOLANT_IS_COLD_THRESHOLD** in [config.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/config.h))
-  * otherwise display the last manually selected PID.
+Display some specific PID based on some specific conditions, in this order:
+* for 10 seconds after the engine stops: the EGR error
+* when the engine is off, and for the first 30 seconds: the battery voltage
+* when the DPF level is 80% or more: the DPF level
+* when the engine is running and the coolant is below 65C°: the coolant temperature
+* otherwise the last manually selected screen.
 
-To activate this mode, long press the main button until the letter "A" appears.
+Each rule can be changed or switched off from the [setup page](#️-3-setup-from-the-phone).
+
+To activate this mode, long press the main button until the letter "A" appears, then release it.
 To deactivate long press the main button again.
 
 ### 💨 2.4. DPF regeneration
@@ -73,24 +77,36 @@ During the regeneration process the following informations are always displayed,
 * DPF regeneration progress in percentage (PID "DPF_REGEN_STATUS")
 * filter level (PID "DPF_DIRT_LEVEL") and time elapsed.
 
-When it ends, the filter level before and after is displayed for 15 seconds (see also **REGENERATION_RESULT_MS** in [config.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/config.h)), with one of these titles:
+When it ends, the filter level before and after is displayed for 15 seconds, with one of these titles:
 * "CLEANING DONE": the kilometers since the last regeneration (PID "DPF_KMS_SINCE") started again from zero
 * "STOPPED AT ...%": they did not, or the engine was switched off
 * "CLEANING OVER": it is not possible to tell.
 
 
-## 🔌 3. OBD2 (ELM327) Interface compatibility
+## ⚙️ 3. Setup from the phone
+1. Hold the main button for 5 seconds, even while the device is searching for the dongle. It restarts and creates the Wi-Fi network "OBD2-SETUP".
+2. Scan the QR code on the display with the camera of the phone, or type the password shown. It changes every time.
+3. The phone offers to open the page. If it does not, open `http://192.168.4.1` in the browser. No internet connection is needed; if the phone asks, stay connected to this network.
+4. Choose the screens, the modes and the name of the OBD2 dongle, then press "Save and restart".
+
+The car is not read during the setup, because Bluetooth is off. To go back without saving press the button; it also ends by itself after 5 minutes with no phone connected.
+
+To update the firmware from the page, choose the file `.pio/build/esp32dev/firmware.bin` made by `pio run`. The settings are kept. Some phones do not allow choosing a file in the window that opens by itself: use the browser.
+
+**Updating from a version without the setup page:** the first time upload it with the cable (`pio run -t upload`), because the memory is divided differently. The saved dongle is kept.
+
+## 🔌 4. OBD2 (ELM327) Interface compatibility
 Requires an OBD2 Bluetooth adapter with an ELM327 (or ELM329) chip.  
 Due to compatibility with the [ELMduino project](https://github.com/PowerBroker2/ELMduino), only Bluetooth Classic is supported; BLE (Bluetooth Low Energy) currently doesn't work.
 
 Tested with:
 * vGate vLinker MC+ (Bluetooth) through Bluetooth Classic (not BLE): [https://www.vgatemall.com/products-detail/i-5/](https://www.vgatemall.com/products-detail/i-5/)
 
-## 🚗 4. Car compatibility
+## 🚗 5. Car compatibility
 Currently tested with the following cars/engines:
 * Opel/Vauxhall Astra J (Engine code A17DTR)
 
-## 📟️ 5. Supported PIDs
+## 📟️ 6. Supported PIDs
 See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/blob/master/src/ELM327Manager.h)
 
 
@@ -113,22 +129,22 @@ See also the file [ELM327Manager.h](https://github.com/luca86r/obd2-car-monitor/
 | ENG_RPM          | RPM        | Engine RPM                             | -          |           0 |                 0 |              6000 |                  500 |
 
 	
-## 🪛 6. Hardware
-### 📃 6.1. Parts
+## 🪛 7. Hardware
+### 📃 7.1. Parts
 * n°1 ESP32 (ESP-WROOM-32) DevKitC v1
 * n°1 Display SSD1306 128px * 64px
 * n°1 Mini push button
 * 3D printed case (ex. https://www.thingiverse.com/thing:5171826)
 
-### 🪡 6.2. Wiring
+### 🪡 7.2. Wiring
 [Fritzing](https://fritzing.org/) project: [sketch-fritzing.fzz](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.fzz)
 
 ![Fritzing](https://github.com/luca86r/obd2-car-monitor/blob/master/sketch-fritzing.jpg?raw=true)
 
-## 🖥️ 7. Demo of the screens
+## 🖥️ 8. Demo of the screens
 Shows every screen on the real display, with made-up values and without a car: `pio run -e demo -t upload`.
 Click for the next screen, double click for the previous one, long press to start the automatic sequence again. To go back to the normal firmware: `pio run -t upload`.
 
-## 🧪 8. Tests
+## 🧪 9. Tests
 The firmware can be tested on a computer, without the hardware, against a simulated dongle and car: `pio test -e native`.
 See [test/README.md](https://github.com/luca86r/obd2-car-monitor/blob/master/test/README.md)

@@ -1,3 +1,5 @@
+#pragma once
+
 #include <Arduino.h>
 
 // Not a number, so it is different from any real reading. Check it with isnan(), never with ==

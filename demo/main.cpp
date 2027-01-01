@@ -59,6 +59,10 @@ static int codeIndex() { return min((int)(progress * 3), 2); }
 static void drawD1() { screens.troubleCode(CODES[codeIndex()], codeIndex(), 3, status); }
 static void drawD2() { screens.noTroubleCodes(status); }
 static void drawC1() { screens.connecting(); }
+static void drawW0() { screens.setupHold(progress); }
+static void drawW1() { screens.setupNetwork("OBD2-SETUP", "48271639"); }
+static void drawW2() { screens.setupConnected("192.168.4.1"); }
+static void drawW3() { screens.updating(); }
 
 struct DemoScreen {
   const char* code;
@@ -67,20 +71,24 @@ struct DemoScreen {
   unsigned long durationMs;
 };
 static const DemoScreen DEMO[] = {
-  {"A1", "Avvio", drawA1, 8000},
-  {"S1", "Numero", drawS1, 10000},
-  {"S2", "Grafico", drawS2, 10000},
-  {"G1", "Arco", drawG1, 10000},
-  {"M2", "Due valori", drawM2, 10000},
-  {"M3", "Tre valori", drawM3, 10000},
-  {"M4", "Quattro valori", drawM4, 10000},
-  {"R1", "Rigenerazione", drawR1, 20000},
-  {"F1", "Completata", drawF1, 15000},
-  {"F2", "Interrotta", drawF2, 15000},
-  {"F3", "Esito incerto", drawF3, 15000},
-  {"D1", "Codici", drawD1, 10000},
-  {"D2", "Nessun codice", drawD2, 6000},
-  {"C1", "Connessione", drawC1, 10000},
+  {"A1", "Start", drawA1, 8000},
+  {"S1", "Number", drawS1, 10000},
+  {"S2", "Chart", drawS2, 10000},
+  {"G1", "Arc", drawG1, 10000},
+  {"M2", "Two values", drawM2, 10000},
+  {"M3", "Three values", drawM3, 10000},
+  {"M4", "Four values", drawM4, 10000},
+  {"R1", "Regeneration", drawR1, 20000},
+  {"F1", "Done", drawF1, 15000},
+  {"F2", "Stopped", drawF2, 15000},
+  {"F3", "No outcome", drawF3, 15000},
+  {"D1", "Trouble codes", drawD1, 10000},
+  {"D2", "No codes", drawD2, 6000},
+  {"C1", "Connecting", drawC1, 10000},
+  {"W0", "Setup, hold", drawW0, 5000},
+  {"W1", "Setup, network", drawW1, 10000},
+  {"W2", "Setup, page", drawW2, 6000},
+  {"W3", "Setup, update", drawW3, 4000},
 };
 static const int DEMO_COUNT = sizeof(DEMO) / sizeof(DEMO[0]);
 

@@ -4,6 +4,10 @@
 #include "BluetoothSerial.h"
 #include "Preferences.h"
 #include "SPI.h"
+#include "Update.h"
+#include "WebServer.h"
+#include "WiFi.h"
+#include "esp_bt.h"
 #include "Wire.h"
 
 #include <condition_variable>
@@ -24,6 +28,11 @@ Panel panel;
 Flash flash;
 std::vector<std::pair<std::string, std::string>> otherBluetoothDevices;
 int discoveries = 0;
+WiFiNetwork wifi;
+bool isBluetoothMemoryReleased = false;
+Response response;
+std::string installedFirmware;
+bool hasRestarted = false;
 
 // ---------------------------------------------------------------- scheduler
 
@@ -225,6 +234,111 @@ String Preferences::getString(const char *key, String defaultValue) {
   std::string value;
   return lookup(ns, key, value) ? String(value.c_str()) : defaultValue;
 }
+
+bool Preferences::remove(const char *key) {
+  Atomic atomic;
+  bool isRemoved = !ns.empty() && flash.values.erase(ns + "/" + key) > 0;
+  if (isRemoved) saveFlash();
+  return isRemoved;
+}
+
+// ---------------------------------------------------------------- restart, Wi-Fi, web server, update
+
+void EspClass::restart() {
+  hasRestarted = true;
+  if (current != mainTask) vTaskDelete(NULL); // loop() belongs to the test, which looks at hasRestarted
+}
+
+uint32_t esp_random() { return 1234567; }
+
+int esp_bt_controller_mem_release(esp_bt_mode_t) {
+  isBluetoothMemoryReleased = true;
+  return 0;
+}
+
+bool WiFiClass::mode(wifi_mode_t mode) { wifi.isOn = mode == WIFI_AP; return true; }
+bool WiFiClass::softAP(const char *name, const char *password, int, int, int) {
+  wifi.name = name;
+  wifi.password = password;
+  return true;
+}
+uint8_t WiFiClass::softAPgetStationNum() { return wifi.stations; }
+
+static Request pendingRequest;
+static std::map<std::string, std::string> pendingHeaders;
+static bool isRequestPending = false;
+
+void sim::request(const Request &request) {
+  Atomic atomic;
+  pendingRequest = request;
+  isRequestPending = true;
+  response = Response();
+}
+
+void WebServer::handleClient() {
+  if (!isRequestPending) return;
+  isRequestPending = false;
+  pendingHeaders.clear();
+  const Request &request = pendingRequest;
+  std::string path = request.path.substr(0, request.path.find('?'));
+  for (Route &route : routes) {
+    if (route.path != path || (route.method == HTTP_GET ? "GET" : "POST") != request.method) continue;
+    if (request.hasFile && route.upload) {
+      auto send = [&](HTTPUploadStatus status, size_t total, size_t size) {
+        currentUpload.status = status;
+        currentUpload.totalSize = total;
+        currentUpload.currentSize = size;
+        if (size > 0) memcpy(currentUpload.buf, request.body.data() + total, size);
+        route.upload();
+      };
+      send(UPLOAD_FILE_START, 0, 0);
+      size_t length = request.isInterrupted ? request.body.size() / 2 : request.body.size(), sent = 0;
+      while (sent < length) {
+        size_t size = std::min(length - sent, sizeof(currentUpload.buf));
+        send(UPLOAD_FILE_WRITE, sent, size);
+        sent += size;
+      }
+      send(request.isInterrupted ? UPLOAD_FILE_ABORTED : UPLOAD_FILE_END, sent, 0);
+      if (request.isInterrupted) return; // nobody to answer to
+    }
+    route.handler();
+    return;
+  }
+  if (notFound) notFound();
+}
+
+String WebServer::header(const char *name) {
+  bool isCollected = std::count(collected.begin(), collected.end(), name) > 0; // the real one drops the others
+  return isCollected ? String(pendingRequest.headers[name].c_str()) : String();
+}
+bool WebServer::hasArg(const char *name) {
+  return pendingRequest.path.find("?" + std::string(name) + "=") != std::string::npos;
+}
+String WebServer::arg(const char *name) { return std::string(name) == "plain" ? pendingRequest.body.c_str() : ""; }
+void WebServer::sendHeader(const String &name, const String &value) { pendingHeaders[name.c_str()] = value.c_str(); }
+void WebServer::send_P(int code, const char *type, const char *content, size_t size) {
+  response.type = type;
+  response.body.assign(content, size);
+  response.headers = pendingHeaders;
+  response.code = code;
+}
+
+bool UpdateClass::begin(size_t) {
+  received.clear();
+  return isRunning = true;
+}
+size_t UpdateClass::write(uint8_t *data, size_t size) {
+  if (!isRunning || received.size() + size > FIRMWARE_LIMIT) return 0;
+  received.append((char *)data, size);
+  return size;
+}
+bool UpdateClass::end(bool) {
+  if (!isRunning || received.empty()) return false;
+  isRunning = false;
+  installedFirmware = received;
+  return true;
+}
+void UpdateClass::abort() { isRunning = false; }
 
 // ---------------------------------------------------------------- car and ELM327
 

@@ -83,6 +83,37 @@ struct Flash {
 };
 extern Flash flash;
 
+struct WiFiNetwork {
+  bool isOn = false;
+  std::string name, password;
+  int stations = 0; // connected phones
+};
+extern WiFiNetwork wifi;
+extern bool isBluetoothMemoryReleased;
+
+struct Response {
+  int code = 0; // 0: no answer
+  std::string type, body;
+  std::map<std::string, std::string> headers;
+};
+struct Request {
+  std::string method, path; // the path can have parameters
+  std::string body;         // the content of the file, for an upload
+  std::map<std::string, std::string> headers;
+  bool hasFile = false;
+  bool isInterrupted = false; // the connection drops halfway through the file
+};
+// The firmware answers at its next WebServer::handleClient(), for which the caller has to let it run
+void request(const Request &request);
+extern Response response;
+
+const size_t FIRMWARE_LIMIT = 0x1E0000;
+extern std::string installedFirmware;
+
+// The firmware asked for a restart. What follows on the device does not happen: stop the scenario, and call boot()
+// again with the same FlashChip
+extern bool hasRestarted;
+
 void powerOn(const std::string &flashFile); // starts the clock; flash is read from the file and written back to it
 
 } // namespace sim

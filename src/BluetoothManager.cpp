@@ -5,12 +5,25 @@
 esp_spp_sec_t bt_sec_mask=ESP_SPP_SEC_ENCRYPT|ESP_SPP_SEC_AUTHENTICATE; // or ESP_SPP_SEC_ENCRYPT|ESP_SPP_SEC_AUTHENTICATE to request pincode confirmation
 esp_spp_role_t bt_role=ESP_SPP_ROLE_MASTER; // or ESP_SPP_ROLE_MASTER
 
-void BluetoothManager::init() {
+static const char* const PREF_NAMESPACE = "Bluetooth";
+static const char* const PREF_MAC_ADDRESS = "MACAddress";
+
+void BluetoothManager::forgetDevice() {
+
+    Preferences preferences;
+    preferences.begin(PREF_NAMESPACE, false);
+    preferences.remove(PREF_MAC_ADDRESS);
+    preferences.end();
+}
+
+void BluetoothManager::init(const char* deviceName) {
+
+    this->deviceName = deviceName;
 
     serialBT.begin("obd2-car-monitor", true);
 
     // Init NVS memory for preferences
-    this->preferences.begin("Bluetooth", false);
+    this->preferences.begin(PREF_NAMESPACE, false);
 }
 
 BluetoothSerial* BluetoothManager::getBtSerial() {
@@ -66,7 +79,7 @@ void BluetoothManager::discoverDevice() {
         BTAdvertisedDevice *device=btDeviceList->getDevice(i);
 
         String deviceName(device->getName().c_str());
-        if (!deviceName.equals(OBD_BT_DEVICE_NAME)) {
+        if (!deviceName.equals(this->deviceName)) {
           DBG_PRINTF("BT ----- %s  %s %d [SKIPPING]\n", device->getAddress().toString().c_str(), device->getName().c_str(), device->getRSSI());
           continue;
         }
@@ -89,7 +102,7 @@ void BluetoothManager::discoverDevice() {
 
         if (serialBT.connect(addr, channel, bt_sec_mask, bt_role)) {
           DBG_PRINTLN("BT - Connected!; Saving MAC address" + addr.toString());
-          this->preferences.putString("MACAddress", addr.toString());
+          this->preferences.putString(PREF_MAC_ADDRESS, addr.toString());
           serialBT.disconnect();
         }
       }
@@ -104,11 +117,11 @@ void BluetoothManager::discoverDevice() {
 
 void BluetoothManager::connectBySavedMAC() {
 
-  // Recupera l'indirizzo MAC salvato nella memoria NVS
-  pairedDeviceAddress = this->preferences.getString("MACAddress", "");
+  // MAC address saved in the NVS memory
+  pairedDeviceAddress = this->preferences.getString(PREF_MAC_ADDRESS, "");
 
   if (pairedDeviceAddress != "") {
-    DBG_PRINTLN("BT - MAC Address salvato: " + pairedDeviceAddress);
+    DBG_PRINTLN("BT - Saved MAC address: " + pairedDeviceAddress);
     DBG_PRINTLN("BT - Connetting by MAC...");
 
     BTAddress addr = BTAddress(pairedDeviceAddress);

@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OBD2 car monitor setup</title>
+<!-- Served by the device itself, without internet: no external fonts, scripts or images. See web/README.md -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1220);--ink:light-dark(#10182b,#eef2fb);--soft:light-dark(#55607a,#a6b1c9);--line:light-dark(#d5dbe8,#2a3550);--panel:light-dark(#f1f4fa,#151e33);--blue:#0b4fa8;--link:light-dark(#0b4fa8,#8dbcff);--yellow:#ffd100;--red:light-dark(#b3261e,#ff9c92)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{overflow-anchor:none}body{overflow-anchor:none;margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:110px}
+.in{max-width:1180px;margin:auto;padding-inline:max(16px,4vw)}
+.top{background:var(--blue);color:#fff}
+.top .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:20px 48px;align-items:center;padding-block:28px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.2;margin:0 0 6px}.next{margin-top:28px}h3{font-size:18px;margin:0 0 4px}
+p{margin:0 0 12px;max-width:66ch}.soft{color:var(--soft)}.top p{margin:0}
+.oled{background:#05070b;border-radius:14px;padding:14px;box-shadow:0 0 0 1px #0006,0 12px 28px #0005}
+canvas{display:block;width:100%;aspect-ratio:2;background:#05070b}
+.cap{font-size:14px;margin-top:10px!important}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input[type=text],input[type=number]{min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:8px 14px}
+select{width:100%;appearance:none;-webkit-appearance:none;padding-right:40px;background-image:linear-gradient(45deg,#0000 50%,var(--soft) 50%),linear-gradient(-45deg,#0000 50%,var(--soft) 50%);background-position:right 21px center,right 15px center;background-size:6px 6px;background-repeat:no-repeat}button{cursor:pointer;font-weight:600}button:disabled{opacity:.35;cursor:default}
+button.main{background:var(--yellow);border-color:var(--yellow);color:#10182b}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px;box-shadow:0 0 0 2px #10182b}
+nav{background:var(--blue)}nav .in{display:flex;gap:4px}
+nav button{border:0;border-radius:10px 10px 0 0;background:none;color:#fff;padding:12px 16px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding-top:28px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:40px;align-items:start}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+ol{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--line)}
+li{border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:112px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0}
+.row canvas{border-radius:5px;border:4px solid #05070b}
+.pick{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 0;font-weight:400}
+.pick b,.pick span{display:block}.pick span{font-size:14px;color:var(--soft)}
+li.on .pick b{color:var(--link);text-decoration:underline;text-underline-offset:3px}
+.move{display:flex;gap:6px}.move button{width:44px;padding:0;font-size:18px}
+.edit{background:var(--panel);border-radius:14px;padding:18px;margin-bottom:14px}aside .edit{position:sticky;top:16px}
+.lay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.lay button{padding:6px;font-size:13px;line-height:1.25;min-height:0;font-weight:500}.lay canvas{border-radius:4px;margin-bottom:5px}
+.lay button[aria-pressed=true]{outline:3px solid var(--link);outline-offset:-1px;font-weight:700}
+label{display:block}.f{margin:12px 0}.f>span{display:block;font-weight:600;margin-bottom:4px}
+.sw{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer}
+input[type=checkbox]{appearance:none;width:46px;height:26px;border-radius:13px;background:var(--soft);position:relative;flex:none;margin:0;cursor:pointer}
+input[type=checkbox]::after{content:"";position:absolute;inset:3px auto 3px 3px;width:20px;border-radius:50%;background:#fff;transition:transform .15s}
+input[type=checkbox]:checked{background:var(--blue)}input[type=checkbox]:checked::after{transform:translateX(20px)}
+input[type=text]{width:100%}#fwMsg{margin-top:10px}
+input[type=range]{width:100%;height:32px;accent-color:light-dark(#0b4fa8,#8dbcff);margin:0}
+.set{padding:18px 0;border-top:1px solid var(--line)}
+.set .line,.rng{display:flex;justify-content:space-between;gap:12px;font-size:15px}output{font-weight:700;white-space:nowrap}
+input[type=file]{max-width:100%}::file-selector-button{font:inherit;font-weight:600;color:var(--ink);min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:8px 14px;margin-right:12px;cursor:pointer}
+.why{font-weight:700;font-size:18px;margin:12px 0 4px}
+textarea{width:100%;min-height:130px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:10px;font:14px/1.4 ui-monospace,Menlo,monospace}
+.save{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -6px 20px #0002;z-index:5}
+.save .in{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-block:10px;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.save span{flex:1 1 150px;font-size:15px}
+.msg{color:var(--red);font-weight:600}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}aside:empty{display:none}.edit{margin-top:4px}.top .in{gap:18px;padding-block:20px}}
+@media(max-width:640px){.top .in{grid-template-columns:minmax(0,1fr)}nav button{flex:1;padding:12px 4px;font-size:15px}.row{grid-template-columns:88px minmax(0,1fr) auto;gap:10px}.save span{flex-basis:100%}.save button{flex:1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+<header class="top"><div class="in">
+  <div><h1>OBD2 car monitor</h1><p>Choose what to show and when. Changes take effect after saving.</p></div>
+  <div><div class="oled"><canvas id="live" role="img" aria-label="Preview of the display"></canvas></div><p class="cap" id="liveCap">Made-up values: the car is not read during the setup.</p></div>
+</div></header>
+<nav><div class="in" role="tablist">
+  <button role="tab" id="t-screens" data-tab="screens" aria-controls="p-screens">Screens</button>
+  <button role="tab" id="t-modes" data-tab="modes" aria-controls="p-modes">Modes</button>
+  <button role="tab" id="t-device" data-tab="device" aria-controls="p-device">Device</button>
+</div></nav>
+
+<main class="in" id="notice"><p id="noticeText" aria-live="polite">Reading the settings…</p><button id="retry" class="main" hidden>Try again</button></main>
+
+<main class="in" id="editor" hidden>
+<section id="p-screens" role="tabpanel" aria-labelledby="t-screens" class="two">
+  <div>
+    <h2>Your screens</h2>
+    <p class="soft">The button goes through them in this order. Tap one to change it.</p>
+    <div class="bar"><button id="add">Add a screen</button><span id="count" class="soft"></span></div>
+    <ol id="list"></ol>
+  </div>
+  <aside id="side"></aside>
+</section>
+
+<section id="p-modes" role="tabpanel" aria-labelledby="t-modes" class="two" hidden>
+  <div>
+    <h2>Loop mode</h2>
+    <p class="soft">The one with the letter L. In “Screens” you choose which ones take part.</p>
+    <div class="set"><label for="loopSeconds" class="line"><span>Time for each screen</span><output id="o-loopSeconds"></output></label><input type="range" id="loopSeconds" min="2" max="30"></div>
+    <h2 class="next">Automatic mode</h2>
+    <p class="soft">The one with the letter A. The first rule that applies wins, from the top; otherwise the screen you chose stays on.</p>
+    <div id="rules"></div>
+    <h2 class="next">Filter regeneration</h2>
+    <p class="soft">While it runs, its progress is always shown, in every mode.</p>
+    <div class="set"><label for="resultSeconds" class="line"><span>The result stays on for</span><output id="o-resultSeconds"></output></label><input type="range" id="resultSeconds" min="5" max="60" step="5"></div>
+    <h2 class="next">Start</h2>
+    <label class="sw" for="splash"><input type="checkbox" id="splash"><span>Show the opening animation</span></label>
+  </div>
+  <aside><div class="edit"><h3>Try the automatic mode</h3><p class="soft">Set up a situation and see what would appear.</p>
+    <div class="oled"><canvas id="try" role="img" aria-labelledby="why"></canvas></div><p class="why" id="why" aria-live="polite"></p>
+    <label class="sw" for="s-on"><input type="checkbox" id="s-on" checked><span>Engine running</span></label>
+    <label for="s-sec" class="rng"><span id="l-sec"></span><output id="o-s-sec"></output></label><input type="range" id="s-sec" min="0" max="120" value="60">
+    <label for="s-cold" class="rng"><span>Coolant</span><output id="o-s-cold"></output></label><input type="range" id="s-cold" min="-10" max="110" value="40">
+    <label for="s-dpf" class="rng"><span>Filter level</span><output id="o-s-dpf"></output></label><input type="range" id="s-dpf" min="0" max="100" value="47">
+  </div></aside>
+</section>
+
+<section id="p-device" role="tabpanel" aria-labelledby="t-device" class="two" hidden>
+  <div>
+    <h2>OBD2 adapter</h2>
+    <label class="f" for="adapter"><span>Bluetooth name to look for</span><input type="text" id="adapter" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <p id="adapterMsg" class="msg" hidden></p>
+    <label class="sw" for="forget"><input type="checkbox" id="forget"><span>Forget the saved adapter and look for it again</span></label>
+    <h2 class="next">Firmware update</h2>
+    <p class="soft">Choose the firmware.bin file of the new version. The saved settings are kept.</p>
+    <input type="file" id="fw" accept=".bin" aria-label="Firmware file"><p id="fwMsg" aria-live="polite"></p>
+    <button id="install" class="main" hidden>Install and restart</button>
+  </div>
+  <div>
+    <h2>Copy of the settings</h2>
+    <p class="soft">Copy this text to keep it. To restore it, paste it here and press Restore.</p>
+    <textarea id="json" aria-label="Settings as text" spellcheck="false" autocapitalize="off"></textarea>
+    <div class="bar"><button id="copy">Copy</button><button id="restore">Restore</button><button id="factory">Default settings</button></div>
+    <p id="jsonMsg" aria-live="polite"></p>
+  </div>
+</section>
+</main>
+
+<div class="save" id="saveBar" hidden><div class="in"><span id="state" aria-live="polite"></span><button id="undo">Undo</button><button id="discard">Discard all</button><button id="save" class="main">Save and restart</button></div></div>
+
+<script src="fonts.js"></script>
+<script src="screens.js"></script>
+<script>
+const $ = id => document.getElementById(id), copy = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const LAYOUTS = { S1: ['Number', 1], S2: ['Chart', 1], G1: ['Arc', 1], M2: ['Two values', 2], M3: ['Three values', 3], M4: ['Four values', 4] };
+// Key, name, what the limit is, unit, minimum, maximum, step. The same limits are in src/Settings.cpp
+const RULES = [
+  ['egrError', 'Engine just stopped: EGR error', 'For how long', 's', 5, 60, 5],
+  ['battery', 'Engine off or just started: battery', 'After switching on, for', 's', 0, 120, 5],
+  ['filter', 'Filter almost full: filter level', 'From', '%', 50, 100, 5],
+  ['coldEngine', 'Cold engine: coolant temperature', 'Below', '°C', 30, 90, 5]];
+const MAX_NAME = 63; // bytes
+
+let device, saved, cfg, past = [], sel = 0, tab = 'screens', forget = false, busy = false;
+
+// Returns a clean copy of the settings, or null: the text may come from anywhere
+function valid(c) {
+  const num = (n, a, b) => Number.isInteger(n) && n >= a && n <= b, own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+  if (!c || c.version !== 1 || !Array.isArray(c.screens) || !num(c.screens.length, 1, device.maxScreens)) return null;
+  if (!c.screens.every(s => s && own(LAYOUTS, s.layout) && Array.isArray(s.pids) && s.pids.length === LAYOUTS[s.layout][1] && s.pids.every(p => own(PIDS, p)))) return null;
+  if (!num(c.loopSeconds, 2, 30) || !num(c.resultSeconds, 5, 60) || typeof c.adapter !== 'string' || nameError(c.adapter)) return null;
+  if (!RULES.every(([k, , , , a, b]) => c.auto?.[k] && num(c.auto[k].limit, a, b))) return null;
+  return { version: 1, screens: c.screens.map(s => ({ layout: s.layout, pids: [...s.pids], loop: s.loop !== false })), loopSeconds: c.loopSeconds, resultSeconds: c.resultSeconds, splash: !!c.splash, adapter: c.adapter,
+    auto: Object.fromEntries(RULES.map(([k]) => [k, { on: !!c.auto[k].on, limit: c.auto[k].limit }])) };
+}
+function nameError(name) {
+  if (!name.trim()) return 'Write the name of the adapter, or the device cannot find it.';
+  return new TextEncoder().encode(name).length > MAX_NAME ? 'This name is too long.' : '';
+}
+
+function change(fn, group) { // changes of the same control become one step
+  const last = past.at(-1), before = copy(cfg);
+  fn(cfg);
+  if (JSON.stringify(cfg) !== JSON.stringify(before) && (!group || last?.group !== group)) past.push({ group, cfg: before });
+  render();
+}
+const isDirty = () => forget || JSON.stringify(cfg) !== JSON.stringify(saved);
+
+// ---- drawing
+const t0 = performance.now(), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const time = () => still ? 1.2 : (performance.now() - t0) / 1000;
+const SCALE = 6;
+// Straight on its own canvas: with one shared by all of them, some phones copied from it too late, when it already
+// had the next drawing
+function paint(canvas, id, st = {}) {
+  if (!canvas?.isConnected || !canvas.offsetParent) return;
+  if (canvas.width !== W * SCALE) { canvas.width = W * SCALE; canvas.height = H * SCALE; }
+  const g = new Screen(), t = st.t ?? time(), values = st.values || {}, c = canvas.getContext('2d');
+  SCREENS.find(s => s.id === id).draw(g, { slots: st.slots || [], mode: st.mode, value: (p, d = 0) => p in values ? values[p] : simulated(p, t + 40 + d) });
+  c.fillStyle = '#05070b'; c.fillRect(0, 0, canvas.width, canvas.height); c.fillStyle = '#eaf3ff';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const from = x; while (x < W && g.p[y * W + x]) x++;
+    if (x > from) c.fillRect(from * SCALE, y * SCALE, (x - from) * SCALE, SCALE);
+  }
+}
+const title = s => s.pids.map(p => PIDS[p].name).join(' + ');
+function frame() {
+  if (!cfg) return;
+  const loop = cfg.screens.filter(s => s.loop), s = loop[Math.floor(time() / cfg.loopSeconds) % (loop.length + 1)];
+  if (s) paint($('live'), s.layout, { slots: s.pids, mode: 'loop' }); else paint($('live'), 'D2');
+  paint($('big'), cfg.screens[sel].layout, { slots: cfg.screens[sel].pids });
+  trial();
+}
+function thumbs() {
+  if (!cfg) return;
+  document.querySelectorAll('canvas[data-i]').forEach(c => { const s = cfg.screens[c.dataset.i]; paint(c, s.layout, { slots: s.pids }); });
+  document.querySelectorAll('canvas[data-l]').forEach(c => paint(c, c.dataset.l, { slots: fill(cfg.screens[sel].pids, c.dataset.l), t: 5 }));
+  paint($('codes'), 'D2');
+}
+
+// ---- screens
+function fill(pids, layout) { // keeps the values already chosen and completes them with others
+  const n = LAYOUTS[layout][1], out = pids.slice(0, n);
+  for (const p of ['coolant', 'oil', 'battery', 'rpm', 'manifold']) if (out.length < n && !out.includes(p)) out.push(p);
+  return out;
+}
+const wide = matchMedia('(min-width:861px)');
+function renderScreens() {
+  sel = Math.min(sel, cfg.screens.length - 1);
+  const isFull = cfg.screens.length >= device.maxScreens;
+  $('count').textContent = cfg.screens.length + ' of ' + device.maxScreens; $('add').disabled = isFull;
+  $('list').innerHTML = cfg.screens.map((s, i) => `<li class="${i === sel ? 'on' : ''}" id="li${i}"><div class="row"><canvas data-i="${i}" aria-hidden="true"></canvas>
+    <button class="pick" id="pick${i}" data-pick="${i}" aria-expanded="${i === sel}"><b>${esc(title(s))}</b><span>${LAYOUTS[s.layout][0]}${s.loop ? '' : ', not in the loop'}</span></button>
+    <div class="move"><button id="up${i}" data-up="${i}" aria-label="Move up ${esc(title(s))}" ${i ? '' : 'disabled'}>↑</button><button id="down${i}" data-down="${i}" aria-label="Move down ${esc(title(s))}" ${i < cfg.screens.length - 1 ? '' : 'disabled'}>↓</button></div></div></li>`).join('') +
+    '<li><div class="row"><canvas id="codes" aria-hidden="true"></canvas><div class="pick"><b>Trouble codes</b><span>Always there, as the last one</span></div></div></li>';
+  const s = cfg.screens[sel], n = LAYOUTS[s.layout][1], box = document.createElement('div'); box.className = 'edit';
+  box.innerHTML = `<h3>${esc(title(s))}</h3><div class="oled"><canvas id="big" role="img" aria-label="Preview of ${esc(title(s))}"></canvas></div>
+    <div class="lay" role="group" aria-label="Layout">${Object.entries(LAYOUTS).map(([k, [name]]) => `<button id="lay-${k}" data-lay="${k}" aria-pressed="${k === s.layout}"><canvas data-l="${k}" aria-hidden="true"></canvas>${name}</button>`).join('')}</div>
+    ${s.pids.map((p, i) => `<label class="f" for="pid${i}"><span>${n > 1 ? 'Value ' + (i + 1) : 'Value'}</span><select id="pid${i}" data-pid="${i}">${Object.entries(PIDS).map(([k, v]) => `<option value="${k}" ${k === p ? 'selected' : ''}>${esc(v.name)}, ${v.about}</option>`).join('')}</select></label>`).join('')}
+    <label class="sw" for="inLoop"><input type="checkbox" id="inLoop" ${s.loop ? 'checked' : ''}><span>Part of the loop mode</span></label>
+    <div class="bar"><button id="dup" ${isFull ? 'disabled' : ''}>Duplicate</button><button id="del" ${cfg.screens.length < 2 ? 'disabled' : ''}>Delete</button></div>`;
+  $('side').replaceChildren(); (wide.matches ? $('side') : $('li' + sel)).append(box);
+}
+// On a phone the editor is inside the list: when it moves to another row, that row must not slide away
+function keepInPlace(from, to, fn) {
+  const top = $('pick' + from).getBoundingClientRect().top;
+  fn(); scrollBy(0, $('pick' + to).getBoundingClientRect().top - top);
+}
+function move(from, to) {
+  sel = to;
+  keepInPlace(from, to, () => change(c => { [c.screens[from], c.screens[to]] = [c.screens[to], c.screens[from]]; }));
+  const [first, second] = to < from ? ['up', 'down'] : ['down', 'up'];
+  $((($(first + to).disabled) ? second : first) + to).focus({ preventScroll: true });
+}
+$('p-screens').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.pick) { sel = +d.pick; keepInPlace(sel, sel, render); }
+  else if (d.up) move(+d.up, +d.up - 1);
+  else if (d.down) move(+d.down, +d.down + 1);
+  else if (d.lay) change(c => { const s = c.screens[sel]; s.pids = fill(s.pids, d.lay); s.layout = d.lay; });
+  else if (b.id === 'add') { sel = cfg.screens.length; change(c => c.screens.push({ layout: 'M2', pids: ['coolant', 'oil'], loop: true })); $('pick' + sel).scrollIntoView({ block: 'center' }); $('pick' + sel).focus(); }
+  else if (b.id === 'dup') { sel++; change(c => c.screens.splice(sel, 0, copy(c.screens[sel - 1]))); }
+  else if (b.id === 'del') { change(c => c.screens.splice(sel, 1)); $('pick' + sel).focus(); }
+});
+$('p-screens').addEventListener('change', e => {
+  if (e.target.dataset.pid) change(c => { c.screens[sel].pids[e.target.dataset.pid] = e.target.value; });
+  if (e.target.id === 'inLoop') change(c => { c.screens[sel].loop = e.target.checked; });
+});
+wide.addEventListener('change', () => cfg && render());
+
+// ---- modes
+$('rules').innerHTML = RULES.map(([k, name, what, , a, b, step]) => `<div class="set"><label class="sw" for="r-${k}"><input type="checkbox" id="r-${k}"><b>${name}</b></label>
+  <label for="v-${k}" class="line"><span>${what}</span><output id="o-v-${k}"></output></label><input type="range" id="v-${k}" min="${a}" max="${b}" step="${step}"></div>`).join('');
+for (const [k] of RULES) {
+  $('r-' + k).addEventListener('change', e => change(c => { c.auto[k].on = e.target.checked; }));
+  $('v-' + k).addEventListener('input', e => change(c => { c.auto[k].limit = +e.target.value; }, 'v-' + k));
+}
+for (const k of ['loopSeconds', 'resultSeconds']) $(k).addEventListener('input', e => change(c => { c[k] = +e.target.value; }, k));
+$('splash').addEventListener('change', e => change(c => { c.splash = e.target.checked; }));
+$('adapter').addEventListener('input', e => change(c => { c.adapter = e.target.value; }, 'adapter'));
+$('forget').addEventListener('change', e => { forget = e.target.checked; render(); });
+for (const id of ['s-on', 's-sec', 's-cold', 's-dpf']) $(id).addEventListener('input', trial);
+function trial() { // the same rules as displayData() in src/main.cpp
+  const on = $('s-on').checked, sec = +$('s-sec').value, coolant = +$('s-cold').value, level = +$('s-dpf').value, a = cfg.auto;
+  const text = { 'l-sec': on ? 'Time since switching on' : 'Time since the engine stopped', 'o-s-sec': sec + ' s', 'o-s-cold': coolant + ' °C', 'o-s-dpf': level + ' %' };
+  let pid = null, why;
+  if (a.egrError.on && !on && sec <= a.egrError.limit) [pid, why] = ['egrError', 'EGR error: the engine has just stopped'];
+  else if (a.battery.on && (!on || sec <= a.battery.limit)) [pid, why] = ['battery', on ? 'Battery: just switched on' : 'Battery: the engine is off'];
+  else if (a.filter.on && level >= a.filter.limit) [pid, why] = ['dpfLevel', 'Filter: it is at ' + level + ' %'];
+  else if (a.coldEngine.on && on && coolant < a.coldEngine.limit) [pid, why] = ['coolant', 'Coolant: the engine is still cold'];
+  const s = pid ? { layout: 'S1', pids: [pid] } : cfg.screens[sel];
+  text.why = why || 'The screen you chose: ' + title(s);
+  for (const k in text) if ($(k).textContent !== text[k]) $(k).textContent = text[k];
+  paint($('try'), s.layout, { slots: s.pids, mode: 'auto', values: { coolant, dpfLevel: level, battery: on ? 14.2 : 12.4, rpm: on ? 1850 : 0 } });
+}
+
+// ---- device
+$('fw').addEventListener('change', async e => {
+  const f = e.target.files[0]; $('install').hidden = true; $('fwMsg').textContent = ''; if (!f) return;
+  const b = new Uint8Array(await f.slice(0, 36).arrayBuffer()), mb = n => (n / 1e6).toFixed(2) + ' MB';
+  if (b[0] !== 0xE9 || String(b.slice(32)) !== '50,84,205,171') $('fwMsg').textContent = 'This file is not a firmware for this device.';
+  else if (f.size > device.maxFirmwareSize) $('fwMsg').textContent = 'This file is too large: ' + mb(f.size) + ', the space is ' + mb(device.maxFirmwareSize) + '.';
+  else { $('fwMsg').textContent = f.name + ', ' + mb(f.size) + '. Changes not saved will be lost.'; $('install').hidden = false; }
+});
+$('install').addEventListener('click', () => {
+  const form = new FormData(), request = new XMLHttpRequest(); form.append('firmware', $('fw').files[0]);
+  busy = true; $('install').hidden = true; $('fw').disabled = true; render();
+  const fail = text => { busy = false; $('fw').disabled = false; $('fw').value = ''; $('fwMsg').textContent = text; render(); };
+  request.upload.onprogress = e => { $('fwMsg').textContent = 'Installing: ' + Math.round(e.loaded / e.total * 100) + ' %. Do not switch off.'; };
+  request.onload = () => request.status === 200 ? finish('Firmware installed.') : fail(request.responseText + '. The current firmware is still there.');
+  request.onerror = () => fail('The connection was lost. Look at the display: if it still shows the setup, try again.');
+  request.open('POST', '/api/update'); request.setRequestHeader('X-Setup', '1'); request.send(form);
+});
+$('copy').addEventListener('click', () => { // the clipboard API works only over HTTPS
+  $('json').select(); let isCopied = false; try { isCopied = document.execCommand('copy'); } catch {}
+  $('jsonMsg').textContent = isCopied ? 'Copied.' : 'The text is selected: copy it from the menu.';
+});
+$('restore').addEventListener('click', () => {
+  let c = null; try { c = valid(JSON.parse($('json').value)); } catch {}
+  if (c) change(x => Object.assign(x, c));
+  $('jsonMsg').textContent = c ? 'Settings loaded. Save to use them.' : 'This text is not valid or not complete. Nothing has changed.';
+});
+$('factory').addEventListener('click', () => { change(x => Object.assign(x, copy(device.defaults))); $('jsonMsg').textContent = 'Default settings loaded. Save to use them.'; });
+
+// ---- save bar and tabs
+$('undo').addEventListener('click', () => { cfg = past.pop().cfg; render(); });
+$('discard').addEventListener('click', () => { forget = false; change(x => Object.assign(x, copy(saved))); });
+$('save').addEventListener('click', async () => {
+  busy = true; render(); let error;
+  try {
+    const answer = await fetch('/api/settings' + (forget ? '?forget=1' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Setup': '1' }, body: JSON.stringify(cfg) });
+    if (answer.ok) return finish('Settings saved.');
+    error = await answer.text() + '. Nothing has been saved.';
+  } catch { error = 'No answer. Look at the display: if it still shows the setup, try again.'; }
+  busy = false; render(); $('state').textContent = error;
+});
+function finish(text) {
+  cfg = null; $('editor').hidden = $('saveBar').hidden = document.querySelector('nav').hidden = true; $('notice').hidden = false;
+  $('noticeText').textContent = text + ' The device is restarting and its Wi-Fi network is gone: you can close this page.'; scrollTo(0, 0);
+}
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b && cfg) { tab = b.dataset.tab; render(); } });
+document.querySelector('nav').addEventListener('keydown', e => {
+  const all = [...document.querySelectorAll('[role=tab]')], d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (!d || !cfg) return;
+  const b = all[(all.findIndex(x => x.dataset.tab === tab) + d + all.length) % all.length]; b.click(); b.focus();
+});
+
+function render() {
+  const focus = document.activeElement?.id;
+  for (const b of document.querySelectorAll('[role=tab]')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('p-' + b.dataset.tab).hidden = !on; }
+  renderScreens();
+  for (const [k, , , unit] of RULES) { $('r-' + k).checked = cfg.auto[k].on; $('v-' + k).value = cfg.auto[k].limit; $('v-' + k).disabled = !cfg.auto[k].on; $('o-v-' + k).textContent = cfg.auto[k].limit + ' ' + unit; }
+  for (const k of ['loopSeconds', 'resultSeconds']) { $(k).value = cfg[k]; $('o-' + k).textContent = cfg[k] + ' s'; }
+  $('splash').checked = cfg.splash; $('forget').checked = forget; if ($('adapter').value !== cfg.adapter) $('adapter').value = cfg.adapter;
+  const wrong = nameError(cfg.adapter), dirty = isDirty();
+  $('adapterMsg').hidden = !wrong; $('adapterMsg').textContent = wrong; $('json').value = JSON.stringify(cfg);
+  $('state').textContent = busy ? 'Please wait…' : wrong ? 'Check the name of the adapter.' : dirty ? 'There are unsaved changes.' : 'No changes: same as on the device.';
+  $('undo').disabled = busy || !past.length; $('discard').disabled = busy || !dirty; $('save').disabled = busy || !dirty || !!wrong;
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+  thumbs(); frame();
+}
+
+async function load() {
+  $('retry').hidden = true; $('noticeText').textContent = 'Reading the settings…';
+  try {
+    const answer = await fetch('/api/settings'); if (!answer.ok) throw 0;
+    device = await answer.json();
+    for (const k in device.pids) if (PIDS[k]) Object.assign(PIDS[k], device.pids[k]);
+    saved = device.settings; cfg = copy(saved);
+  } catch { $('noticeText').textContent = 'The device does not answer. Check that you are still on its Wi-Fi network.'; $('retry').hidden = false; return; }
+  $('notice').hidden = true; $('editor').hidden = $('saveBar').hidden = false; render();
+}
+$('retry').addEventListener('click', load);
+load();
+if (!still) { setInterval(frame, 125); setInterval(thumbs, 1000); }
+</script></body></html>

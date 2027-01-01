@@ -1,16 +1,24 @@
 #include "Preferences.h"
 #include "config.h"
 #include "BluetoothManager.h"
+#include "ChartHistory.h"
 #include "ELM327Manager.h"
 #include "RegenerationMonitor.h"
 #include "Screens.h"
+#include "Settings.h"
+#include "WebSetup.h"
 #include "OneButton.h"
 
 // === Preferences ===
 Preferences preferences;
-#define PREF_CURRENT_SHOWED_PID "ShowedPid"
+#define PREF_CURRENT_SCREEN "ShowedScreen"
 #define PREF_DISPLAY_PIDS_ROTATING "PidsRotating"
 #define PREF_DISPLAY_PIDS_AUTO "PidsAuto"
+#define PREF_START_SETUP "StartSetup"
+
+// === Settings ===
+Settings settings; // changed only from the setup page, which restarts the device
+WebSetup* webSetup = NULL; // only in setup mode, which takes the place of everything else
 
 // === Bluetooth ===
 BluetoothManager bluetoothManager;
@@ -21,6 +29,8 @@ ELM327Manager elm327Manager;
 // === Display ===
 Adafruit_SSD1306 display(128, 64, &Wire, -1);
 Screens screens(display);
+ChartHistory* chartHistories[MANAGED_PIDS_COUNT] = {NULL}; // only for the PIDs that have a chart
+static_assert(ChartHistory::POINTS == Screens::CHART_POINTS, "The chart shows the whole history");
 
 // === DPF regeneration ===
 RegenerationMonitor regenerationMonitor;
@@ -34,7 +44,7 @@ unsigned long lastEndLoop = 0;
 unsigned long splashStartedMs = 0;
 bool isLoading = true;
 volatile bool isStoppingLoadingAnimation = false;
-managed_pids currentShowedPid = BATTERY_VOLTAGE;
+int currentScreen = 0; // position in settings.screens; settings.screenCount is the one of the trouble codes
 uint8_t currentDtcIndex = 0;
 bool isDisplayPidsRotating = false;
 unsigned long lastPidRotationMs = 0;
@@ -43,18 +53,19 @@ bool isEngineStarted = false;
 bool hasEngineBeenStarted = false;
 unsigned long msEngineStopped = 0;
 OneButton btnMain;
+volatile unsigned long buttonDownSinceMs = 0; // 0: not pressed
 
 // === Hardware ===
 #define BUTTON_MAIN  13
 
 void savePreferences() {
-  preferences.putInt(PREF_CURRENT_SHOWED_PID, currentShowedPid);
+  preferences.putInt(PREF_CURRENT_SCREEN, currentScreen);
   preferences.putBool(PREF_DISPLAY_PIDS_ROTATING, isDisplayPidsRotating);
   preferences.putBool(PREF_DISPLAY_PIDS_AUTO, isDisplayPidsAuto);
 }
 
-void setCurrentPidSettings(managed_pids pid, bool pidsRotating, bool pidsAuto, bool savePreference) {
-  currentShowedPid = pid;
+void setCurrentScreen(int screen, bool pidsRotating, bool pidsAuto, bool savePreference) {
+  currentScreen = screen;
   isDisplayPidsRotating = pidsRotating;
   isDisplayPidsAuto = pidsAuto;
 
@@ -63,79 +74,49 @@ void setCurrentPidSettings(managed_pids pid, bool pidsRotating, bool pidsAuto, b
   }
 }
 
+bool isTroubleCodesScreen(int screen) {
+  return screen == settings.screenCount;
+}
+
 void loadPreferences() {
-  int savedPid = preferences.getInt(PREF_CURRENT_SHOWED_PID);
-  bool isValid = savedPid >= 0 && savedPid <= MANAGED_PIDS_COUNT; // MANAGED_PIDS_COUNT is the DTC screen
-  managed_pids pid = isValid ? (managed_pids)savedPid : BATTERY_VOLTAGE;
+  int savedScreen = preferences.getInt(PREF_CURRENT_SCREEN);
+  bool isValid = savedScreen >= 0 && savedScreen <= settings.screenCount;
   bool pidsRotating = preferences.getBool(PREF_DISPLAY_PIDS_ROTATING);
   bool pidsAuto = preferences.getBool(PREF_DISPLAY_PIDS_AUTO);
 
-  setCurrentPidSettings(pid, pidsRotating, pidsAuto, false);
+  setCurrentScreen(isValid ? savedScreen : 0, pidsRotating, pidsAuto, false);
 }
 
-bool isLastPid(managed_pids pid) {
-  return (int)pid == MANAGED_PIDS_COUNT;
+void setPrevScreen() {
+
+  bool isFirstOrLast = currentScreen == 0 || isTroubleCodesScreen(currentScreen);
+  int screen = isFirstOrLast ? settings.screenCount - 1 : currentScreen - 1;
+
+  setCurrentScreen(screen, isDisplayPidsRotating, isDisplayPidsAuto, true);
 }
 
-void setPrevPid() {
+// For the button. After the last screen comes the loop mode
+void setNextScreen() {
 
-  int i = (int) currentShowedPid;
-
-  if (i == MANAGED_PIDS_COUNT || i == 0) {
-    i = MANAGED_PIDS_COUNT - 1;
+  if (isTroubleCodesScreen(currentScreen) && !isDisplayPidsRotating) {
+    // Prevent immediatly rotation on next loop
+    lastPidRotationMs = millis();
+    setCurrentScreen(currentScreen, true, false, true);
+    return;
   }
-  else {
-    i = i - 1;
-  }
 
-  setCurrentPidSettings((managed_pids)i, isDisplayPidsRotating, isDisplayPidsAuto, true);
-
-  // PID CAT_TEMP_B1S2, CAT_TEMP_B2S1 and CAT_TEMP_B2S2 are grouped with CAT_TEMP_B1S1; skipping..
-  if (i == CAT_TEMP_B1S2 || i == CAT_TEMP_B2S1 || i == CAT_TEMP_B2S2) {
-    setPrevPid();
-  }
+  setCurrentScreen((currentScreen + 1) % (settings.screenCount + 1), false, false, true);
 }
 
-// enableRotationAtTheEnd is true for the button, false for the automatic rotation. Only the button saves the
-// preferences: the rotation would write to flash every few seconds
-void setNextPid(bool enableRotationAtTheEnd) {
+// For the loop mode. It does not save the preferences: it would write to flash every few seconds
+void rotateScreen() {
 
-  bool increase = true;
-  bool rotate = isDisplayPidsRotating;
-  if (enableRotationAtTheEnd) {
-    if (isLastPid(currentShowedPid) && !isDisplayPidsRotating) { // Last PID and is not rotating
+  int screen = currentScreen;
+  do {
+    screen = (screen + 1) % (settings.screenCount + 1);
+  } while (!isTroubleCodesScreen(screen) && !settings.screens[screen].isInLoop);
 
-      // Enable rotation
-      rotate = true;
-
-      // Don't increase PID index
-      increase = false;
-
-      // Prevent immediatly rotation on next loop
-      lastPidRotationMs = millis();
-    }
-    else {
-      rotate = false;
-    }
-  }
-
-  int i = (int) currentShowedPid;
-
-  if (increase) {
-    i = (abs(i + 1)) % (MANAGED_PIDS_COUNT + 1);
-  }
-
-  setCurrentPidSettings((managed_pids)i, rotate, false, enableRotationAtTheEnd);
-
-  // PID CAT_TEMP_B1S2, CAT_TEMP_B2S1 and CAT_TEMP_B2S2 are grouped with CAT_TEMP_B1S1; skipping..
-  if (i == CAT_TEMP_B1S2 || i == CAT_TEMP_B2S1 || i == CAT_TEMP_B2S2) {
-    setNextPid(enableRotationAtTheEnd);
-  }
-}
-
-void toggleDisplayPidsAuto() {
-
-  setCurrentPidSettings(currentShowedPid, false, !isDisplayPidsAuto, true);
+  setCurrentScreen(screen, true, false, false);
 }
 
 ScreenStatus getScreenStatus() {
@@ -174,45 +155,76 @@ ScreenValue getScreenValue(managed_pids pid, bool prefetchNext) {
           getIconForPid(pid)};
 }
 
-void displayDataForPid(managed_pids pid, bool prefetchNext) {
+// Goes on while the chart is not on the display
+void updateChartHistories() {
 
-  if (pid == CAT_TEMP_B1S1 || pid == CAT_TEMP_B1S2 || 
-      pid == CAT_TEMP_B2S1 || pid == CAT_TEMP_B2S2) {
-
-    ScreenValue values[] = {getScreenValue(CAT_TEMP_B1S1, true), getScreenValue(CAT_TEMP_B1S2, true),
-                            getScreenValue(CAT_TEMP_B2S1, true), getScreenValue(CAT_TEMP_B2S2, true)};
-    screens.fourValues(values, getScreenStatus());
-  }
-  else if (pid == MANIFOLDPRESSURE || pid == ENG_RPM) {
-    screens.arc(getScreenValue(pid, prefetchNext), getScreenStatus());
-  }
-  else {
-    screens.number(getScreenValue(pid, prefetchNext), getScreenStatus());
+  for (int i = 0; i < MANAGED_PIDS_COUNT; i++) {
+    if (chartHistories[i] != NULL) {
+      chartHistories[i]->add(elm327Manager.getDataInBackgroundForPID((managed_pids)i), millis());
+    }
   }
 }
 
-void displayDataForCurrentPid(bool prefetchNext) {
+void displayScreen(const ScreenSettings& screen, bool prefetchNext) {
 
-  if ((int)currentShowedPid == MANAGED_PIDS_COUNT) {
-    uint8_t dtcCount = elm327Manager.getDTCCount();
-    if (dtcCount > 0 && currentDtcIndex >= dtcCount) {
-      currentDtcIndex = 0;
+  ScreenValue values[4];
+  for (int i = 0; i < valuesOf(screen.layout); i++) {
+    values[i] = getScreenValue(screen.pids[i], prefetchNext);
+  }
+
+  switch (screen.layout) {
+    case Layout::S1:
+      screens.number(values[0], getScreenStatus());
+      break;
+    case Layout::S2: {
+      float history[ChartHistory::POINTS];
+      chartHistories[screen.pids[0]]->copyTo(history);
+      screens.chart(values[0], history, getScreenStatus());
+      break;
     }
-    if (dtcCount > 0) {
-      screens.troubleCode(elm327Manager.getDTCCode(currentDtcIndex), currentDtcIndex, dtcCount, getScreenStatus());
-    }
-    else {
-      screens.noTroubleCodes(getScreenStatus());
-    }
+    case Layout::G1:
+      screens.arc(values[0], getScreenStatus());
+      break;
+    case Layout::M2:
+      screens.twoValues(values, getScreenStatus());
+      break;
+    case Layout::M3:
+      screens.threeValues(values, getScreenStatus());
+      break;
+    case Layout::M4:
+      screens.fourValues(values, getScreenStatus());
+      break;
+  }
+}
+
+// For the automatic mode
+void displayPid(managed_pids pid) {
+
+  displayScreen({Layout::S1, {pid}, false}, false);
+}
+
+void displayTroubleCodes() {
+
+  uint8_t dtcCount = elm327Manager.getDTCCount();
+  if (dtcCount == 0) {
+    screens.noTroubleCodes(getScreenStatus());
     return;
   }
 
-  displayDataForPid(currentShowedPid, prefetchNext);
+  if (currentDtcIndex >= dtcCount) {
+    currentDtcIndex = 0;
+  }
+  screens.troubleCode(elm327Manager.getDTCCode(currentDtcIndex), currentDtcIndex, dtcCount, getScreenStatus());
 }
 
-void displayDataForCurrentPid() {
+void displayCurrentScreen(bool prefetchNext) {
 
-  displayDataForCurrentPid(true);
+  if (isTroubleCodesScreen(currentScreen)) {
+    displayTroubleCodes();
+  }
+  else {
+    displayScreen(settings.screens[currentScreen], prefetchNext);
+  }
 }
 
 // Shows the regeneration while it is running and its result for a while. Returns false if there is nothing to show
@@ -265,6 +277,8 @@ bool displayRegeneration() {
 
 void displayData() {
 
+  updateChartHistories();
+
   if (displayRegeneration()) {
     return;
   }
@@ -272,9 +286,9 @@ void displayData() {
   if (isDisplayPidsRotating) {
 
     unsigned long currentMs = millis();
-    if ((currentMs - lastPidRotationMs) > DISPLAY_PIDS_ROTATION_DELAY) {
+    if ((currentMs - lastPidRotationMs) > settings.loopSeconds * 1000UL) {
       lastPidRotationMs = millis();
-      setNextPid(false);
+      rotateScreen();
     }
   }
 
@@ -295,41 +309,69 @@ void displayData() {
       hasEngineBeenStarted = true;
     }
 
-    if (hasEngineBeenStarted && !isEngineStarted && millis() - msEngineStopped <= AUTO_DISPLAY_EGR_ERROR_FLIP_FLOP_ON_ENGINE_STOP_FOR_MILLIS) {
+    unsigned long egrErrorMs = settings.egrError.limit * 1000UL;
+    if (settings.egrError.isEnabled && hasEngineBeenStarted && !isEngineStarted && millis() - msEngineStopped <= egrErrorMs) {
       // Engine just stopped, display EGR ERROR PID during flip-flop loop
-      displayDataForPid(EGRERROR, false);
-      return;
-    }
-    
-    if (!isEngineStarted || millis() <= AUTO_DISPLAY_BATTERY_ON_START_FOR_MILLIS) {
-
-      // On engine not started or system uptime is less than 30 seconds, display battery PID
-      displayDataForPid(BATTERY_VOLTAGE, false);
+      displayPid(EGRERROR);
       return;
     }
 
-    float dpfDirtLevel = elm327Manager.getDataForPID(DPF_DIRT_LEVEL, false);
-    if (dpfDirtLevel >= AUTO_DISPLAY_DPF_DIRT_LEVEL_THRESHOLD) {
-      // On DPF dirt level greater than threshold, display DPF_DIRT_LEVEL PID
-      displayDataForPid(DPF_DIRT_LEVEL, false);
+    if (settings.battery.isEnabled && (!isEngineStarted || millis() <= settings.battery.limit * 1000UL)) {
+      // Engine not started, or the device has just been switched on
+      displayPid(BATTERY_VOLTAGE);
+      return;
+    }
+
+    if (settings.filter.isEnabled && elm327Manager.getDataForPID(DPF_DIRT_LEVEL, false) >= settings.filter.limit) {
+      displayPid(DPF_DIRT_LEVEL);
       return;
     }
 
     // Written so that a temperature not read yet counts as cold
-    bool isCoolantCold = !(elm327Manager.getDataForPID(ENG_COOLANT_TEMP, false) >= ENGINE_COOLANT_IS_COLD_THRESHOLD);
-    if (isEngineStarted && millis() > AUTO_DISPLAY_BATTERY_ON_START_FOR_MILLIS && isCoolantCold) {
-      
-      // On engine started and system uptime is greater than 30 seconds and engine coolant is cold, display ENG_COOLANT_TEMP PID
-      displayDataForPid(ENG_COOLANT_TEMP, false);
+    if (settings.coldEngine.isEnabled && isEngineStarted &&
+        !(elm327Manager.getDataForPID(ENG_COOLANT_TEMP, false) >= settings.coldEngine.limit)) {
+      displayPid(ENG_COOLANT_TEMP);
       return;
     }
-    
-    // Else display "currentPid" (= last manually selected PID) without prefetching next PID
-    displayDataForCurrentPid(false);
+
+    // Else display the last manually selected screen without prefetching next PID
+    displayCurrentScreen(false);
     return;
   }
-  
-  displayDataForCurrentPid();
+
+  displayCurrentScreen(true);
+}
+
+void restartInSetup() {
+
+  DBG_PRINTLN("Restarting in setup mode...");
+  preferences.putBool(PREF_START_SETUP, true);
+  ESP.restart();
+}
+
+// Restarts in setup mode when the button is held down long enough, and says so on the display meanwhile. It returns
+// false if there is nothing to show. Called by the task that is drawing: while the dongle is being searched loop() is
+// blocked for many seconds, and that is when the setup may be needed to correct the name of the dongle
+bool displaySetupHold() {
+
+  unsigned long currentMs = millis();
+  if (digitalRead(BUTTON_MAIN) == HIGH) {
+    buttonDownSinceMs = 0;
+    return false;
+  }
+  if (buttonDownSinceMs == 0) {
+    buttonDownSinceMs = currentMs;
+  }
+
+  unsigned long heldMs = currentMs - buttonDownSinceMs;
+  if (heldMs >= SETUP_HOLD_MS) {
+    restartInSetup();
+  }
+  if (heldMs < SETUP_HOLD_NOTICE_MS) {
+    return false;
+  }
+  screens.setupHold((float)(heldMs - SETUP_HOLD_NOTICE_MS) / (SETUP_HOLD_MS - SETUP_HOLD_NOTICE_MS));
+  return true;
 }
 
 void taskReadDataFromELM327Func( void * parameter) {
@@ -396,7 +438,10 @@ void stopReadDataFromELM327Async() {
 void taskLoadingAnimationFunc( void * parameter) {
   while (!isStoppingLoadingAnimation) {
     unsigned long currentMs = millis();
-    if (currentMs < SPLASH_DURATION_MS + splashStartedMs) {
+    if (displaySetupHold()) {
+      // The connection goes on
+    }
+    else if (settings.hasSplash && currentMs < SPLASH_DURATION_MS + splashStartedMs) {
       screens.splash(currentMs - splashStartedMs);
     }
     else {
@@ -446,59 +491,84 @@ void stopLoadingAnimationAsync() {
 }
 
 void handleButtonMainClick() {
-  if ((int)currentShowedPid == MANAGED_PIDS_COUNT) {
+  if (isTroubleCodesScreen(currentScreen)) {
     uint8_t dtcCount = elm327Manager.getDTCCount();
     if (dtcCount > 0 && currentDtcIndex < (uint8_t)(dtcCount - 1)) {
       currentDtcIndex++;
-    } else {
-      currentDtcIndex = 0;
-      setNextPid(true);
+      return;
     }
-  } else {
-    setNextPid(true);
+    currentDtcIndex = 0;
   }
+  setNextScreen();
 }
 
 void handleButtonDoubleClick() {
-  setPrevPid();
+  setPrevScreen();
 }
 
+// Saved only when the button is released: if it is held until the setup, the mode has not to change
 void handleButtonMainLongPressStart() {
-  toggleDisplayPidsAuto();
+  setCurrentScreen(currentScreen, false, !isDisplayPidsAuto, false);
+}
+
+void handleButtonMainLongPressStop() {
+  savePreferences();
 }
 
 void setup()
 {
     Serial.begin(115200);
 
-    // Bluetooth init
-    bluetoothManager.init();
+    btnMain.setup(BUTTON_MAIN, INPUT_PULLUP, true);
+    btnMain.attachClick(handleButtonMainClick);
+    btnMain.attachDoubleClick(handleButtonDoubleClick);
+    btnMain.attachLongPressStart(handleButtonMainLongPressStart);
+    btnMain.attachLongPressStop(handleButtonMainLongPressStop);
+
+    // Init NVS memory for preferences
+    preferences.begin("OBD2CarMonitor", false);
+    settings = loadSettings();
+    loadPreferences();
 
     // Display init
     if (!screens.init()) {
       DBG_PRINTLN("Display not found");
     }
 
+    if (preferences.getBool(PREF_START_SETUP)) {
+      preferences.putBool(PREF_START_SETUP, false); // only once, whatever happens
+      webSetup = new WebSetup(screens, elm327Manager, BUTTON_MAIN);
+      webSetup->begin(settings);
+      return;
+    }
+
+    regenerationMonitor.setResultDuration(settings.resultSeconds * 1000UL);
+    for (int i = 0; i < settings.screenCount; i++) {
+      const ScreenSettings& screen = settings.screens[i];
+      if (screen.layout == Layout::S2 && chartHistories[screen.pids[0]] == NULL) {
+        chartHistories[screen.pids[0]] = new ChartHistory();
+      }
+    }
+
+    // Bluetooth init
+    bluetoothManager.init(settings.adapterName);
+
     // Now and not in loop(), which first waits a few seconds for the Bluetooth connection
     splashStartedMs = millis();
     startLoadingAnimationAsync();
-
-    // Init NVS memory for preferences
-    preferences.begin("OBD2CarMonitor", false);
-    loadPreferences();
-
-    btnMain.setup(BUTTON_MAIN, INPUT_PULLUP, true);
-    btnMain.attachClick(handleButtonMainClick);
-    btnMain.attachDoubleClick(handleButtonDoubleClick);
-    btnMain.attachLongPressStart(handleButtonMainLongPressStart);
 }
 
 void loop() {
 
+  if (webSetup != NULL) {
+    webSetup->loop();
+    return;
+  }
+
   unsigned long currentMillis = millis();
   btnMain.tick();
 
-  if (bluetoothManager.isConnected() && elm327Manager.isInitialized() && !isLoading) {
+  if (bluetoothManager.isConnected() && elm327Manager.isInitialized() && !isLoading && !displaySetupHold()) {
     displayData();
   }
 

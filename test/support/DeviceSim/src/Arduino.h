@@ -129,8 +129,12 @@ struct EspClass {
   uint32_t getFlashChipSize() { return 4 * 1024 * 1024; }
   uint32_t getPsramSize() { return 0; }
   uint32_t getFreeHeap() { return 280 * 1024; }
+  uint32_t getFreeSketchSpace() { return 0x1E0000; }
+  void restart(); // see sim::hasRestarted
 };
 inline EspClass ESP;
+
+uint32_t esp_random();
 
 // FreeRTOS, as exposed by the ESP32 core
 typedef void *TaskHandle_t;
