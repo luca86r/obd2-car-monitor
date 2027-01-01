@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLATFORMIO_VERSION: 6.2.0
+
+jobs:
+  tests:
+    name: Tests on the simulated car
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: native-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==$PLATFORMIO_VERSION
+      - run: pio test -e native
+      - name: Upload the screens that differ from the reference images
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screens
+          path: .pio/screens
+          include-hidden-files: true
+          if-no-files-found: ignore
